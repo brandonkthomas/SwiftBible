@@ -534,7 +534,7 @@ struct BibleCatalogStoreTests {
 
     // MARK: Fixtures (Cache)
 
-    private static let currentBuildNumber = "100"
+    private nonisolated static let currentBuildNumber = "100"
     private static let otherBuildNumber = "99"
 
     /// Mirrors BibleCatalogStore.maximumCacheAgeInDays (private there)

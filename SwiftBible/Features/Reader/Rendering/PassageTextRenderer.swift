@@ -279,7 +279,7 @@ struct PassageTextRenderer {
     }
 
     /// Append space if previous character was a hyphen or curled endquote
-    static func trailingSeparator(after text: String) -> String {
+    nonisolated static func trailingSeparator(after text: String) -> String {
         guard let lastCharacter = text.last else {
             return ""
         }
