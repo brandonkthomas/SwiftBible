@@ -139,16 +139,24 @@ struct SearchView: View {
 
                                     // Suggestions
                                     if !searchStore.bibleSuggestions.isEmpty {
-                                        ForEach(searchStore.bibleSuggestions, id: \.self) { suggestion in
-                                            Button {
-                                                Task {
-                                                    await triggerSearch(for: suggestion,
-                                                                        applySuggestionCorrection: true)
+                                        // top label
+                                        Text("Did you mean:")
+                                            .font(.footnote)
+                                        // buttons
+                                        ScrollView(.horizontal, showsIndicators: false) {
+                                            HStack {
+                                                ForEach(searchStore.bibleSuggestions, id: \.self) { suggestion in
+                                                    Button {
+                                                        Task {
+                                                            await triggerSearch(for: suggestion,
+                                                                                applySuggestionCorrection: true)
+                                                        }
+                                                    } label: {
+                                                        Text(suggestion)
+                                                            .font(.footnote)
+                                                    }
+                                                    .buttonStyle(.glass)
                                                 }
-                                            } label: {
-                                                Text("Did you mean \"\(suggestion)\"?")
-                                                    .foregroundStyle(.accent) // imply interactivity
-                                                    .font(.footnote)
                                             }
                                         }
                                     }
