@@ -21,11 +21,6 @@ struct VerseActionsView: View {
     /// placed into the environment: .environment(readerStore))
     @Environment(ReaderStore.self) private var readerStore: ReaderStore
 
-    /// Read appEnvironment.bibleCatalogStore environment value from current view environment
-    ///
-    /// Required for AnnotationEditorSheetView
-    @Environment(BibleCatalogStore.self) private var bibleCatalogStore: BibleCatalogStore
-
     /// What's our current configured theme?
     @Environment(\.readerTheme) private var readerTheme
 
@@ -67,17 +62,21 @@ struct VerseActionsView: View {
         ScaledMetricLimit.capped(scaledLabelFontSize, base: Self.labelFontBaseSize)
     }
 
-    // MARK: Properties (Private, State)
+    // MARK: Properties (Presentations)
+
+    // Both are owned and presented by ContentView
+    // On iOS 26.3, tapping tab bar accessory runs in a copy of this view that is never in the
+    //   window, so sheet/popover attached here is dismissed as soon as that copy is released
 
     /// AnnotationEditor session:
     /// if nil, nothing selected;
-    /// if non-nil, we have an existing session and need to open AnnotationEditorSheetView
-    @State private var annotationEditor: AnnotationEditor?
+    /// if non-nil, ContentView opens AnnotationEditorSheetView
+    @Binding var annotationEditor: AnnotationEditor?
 
-    @State private var isHighlightPopoverPresented: Bool = false
+    /// Is the highlight color popover showing? Presented by ContentView
+    @Binding var isHighlightPopoverPresented: Bool
 
-    /// Recorded by AnnotationEditorSheetView.onSaveCompleted
-    @State private var didAnnotationSaveComplete: Bool = false
+    // MARK: Properties (Private, State)
 
     /// Eraser state as of the last live selection; only displayed while there is no selection
     /// (the deselect closing animation), so the icon doesn't flash on the way out
@@ -173,7 +172,7 @@ struct VerseActionsView: View {
 
             // Tags/Note
             Button(action: {
-                // build an instance + assign it here so that the .sheet() listener fires
+                // build an instance + assign it so ContentView's .sheet(item:) opens the editor
                 annotationEditor = readerStore.makeAnnotationEditor()
                 VerseActionsTip().invalidate(reason: .actionPerformed)
             }) {
@@ -213,32 +212,12 @@ struct VerseActionsView: View {
             rememberEraserState()
         }
         .onChange(of: readerStore.selectedVerses) {
-            // A popover belongs to one selection; never carry it into another
-            isHighlightPopoverPresented = false
+            // ContentView closes the highlight popover when the selection changes
             rememberEraserState()
         }
         .onChange(of: readerStore.selectionContainsHighlight) {
             rememberEraserState()
         }
-        // Fire AnnotationEditorSheetView when $annotationEditor instance is assigned
-        .sheet(item: $annotationEditor,
-               onDismiss: {
-            // Deselect on close
-            if didAnnotationSaveComplete {
-                withAnimation(.snappy(duration: 0.35)) {
-                    readerStore.selectedVerses = nil
-                }
-            }
-            didAnnotationSaveComplete = false // reset
-        }, content: { editor in
-            AnnotationEditorSheetView(
-                editor: editor,
-                bibleCatalogStore: bibleCatalogStore,
-                onSaveCompleted: {
-                    didAnnotationSaveComplete = true
-                })
-                .presentationDragIndicator(.visible)
-        })
     }
 
     /// Highlight action item (pen/eraser; compact pen popover)
@@ -268,25 +247,6 @@ struct VerseActionsView: View {
         }
         .accessibilityLabel(showEraser ? Text("Remove Highlight") : Text("Highlight"))
         .accessibilityShowsLargeContentViewer()
-        .popover(isPresented: $isHighlightPopoverPresented,
-                 attachmentAnchor: .point(.top),
-                 arrowEdge: .bottom,
-                 content: {
-            // Close the popover before saving/deleting: both deselect, which starts removing this
-            // view; if that removal is cancelled by a quick reselect, the view (and its @State)
-            // is reused, so a still-true flag would re-present the popover
-            HighlightPickerView(
-                onCreateRequested: { color in
-                    isHighlightPopoverPresented = false
-                    readerStore.save(.highlight(color))
-                },
-                onDeleteRequested: {
-                    isHighlightPopoverPresented = false
-                    readerStore.deleteHighlights()
-                },
-                existingHighlightColors: readerStore.selectionHighlightColors
-            )
-        })
     }
 
     // MARK: Functions (Private)

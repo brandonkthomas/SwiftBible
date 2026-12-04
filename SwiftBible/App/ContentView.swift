@@ -29,6 +29,26 @@ struct ContentView: View {
     /// Which focus tap is this?
     @State private var searchFocusRequest: Int = 0
 
+    /// Is the passage picker sheet showing? Lives here (rather than tab bar accessory) so
+    /// sheet survives iOS 26.3 replacing the accessory's view (see PassagePickerView)
+    @State private var isPassagePickerPresented = false
+
+    /// Zoom transition from the accessory's passage label to the picker sheet (iOS 27+ only)
+    @Namespace private var passagePickerNamespace
+
+    /// Verse actions' annotation editor session -- non-nil opens AnnotationEditorSheetView
+    @State private var annotationEditor: AnnotationEditor?
+
+    /// Recorded by AnnotationEditorSheetView.onSaveCompleted -- deselects on close
+    @State private var didAnnotationSaveComplete = false
+
+    /// Is the verse actions' highlight color popover showing?
+    @State private var isHighlightPopoverPresented = false
+
+    /// Distance from screen's trailing edge to accessory's pen button, expanded OR
+    /// collapsed (measured on iPhone 14 iOS 26.3 @ 125-133 pt) ... popover's arrow points here
+    private static let highlightPopoverTrailingInset: CGFloat = 129
+
     /// Home Screen quick action handoff from the scene delegate
     private let quickActionRouter = QuickActionRouter.shared
 
@@ -51,6 +71,9 @@ struct ContentView: View {
 
     /// Observed for isConnected only; see .onChange below
     @Environment(NetworkMonitor.self) private var networkMonitor
+
+    /// Required for AnnotationEditorSheetView
+    @Environment(BibleCatalogStore.self) private var bibleCatalogStore: BibleCatalogStore
 
     // MARK: Properties (Private, Reader AutoLock)
 
@@ -87,6 +110,10 @@ struct ContentView: View {
         TabView(selection: selectedTabBinding) {
             Tab("Read", systemImage: "book", value: CurrentTab.read) {
                 ReaderView()
+                    // anchor for highlight popover -- right above accessory's pen button
+                    .overlay(alignment: .bottomTrailing) {
+                        highlightPopoverAnchor
+                    }
                 // TODO: Listen Mode (v1.1)
                 // TODO: move to ViewModifier
                     //.listenModeButton(isTabBarExpanded: isTabBarExpanded)
@@ -111,12 +138,50 @@ struct ContentView: View {
         .tabViewBottomAccessory(isEnabled: $selectedTab.wrappedValue == CurrentTab.read && readerStore.loadState != .loading) {
             Group {
                 if readerStore.selectedVerses == nil {
-                    PassagePickerView()
+                    PassagePickerView(isPickerSheetPresented: $isPassagePickerPresented,
+                                      presentationNamespace: passagePickerNamespace)
                 } else {
-                    VerseActionsView()
+                    VerseActionsView(annotationEditor: $annotationEditor,
+                                     isHighlightPopoverPresented: $isHighlightPopoverPresented)
                 }
             }
             .background(TabBarExpansionReader(isExpanded: $isTabBarExpanded))
+        }
+        // Passage picker: presented from here because accessory's view can be
+        //   deallocated mid-pres which dismisses any sheet it owns
+        // Zoom only on iOS 27+: on iOS 26.3, zooming back into accessory on close fails
+        //   UIKitTabBarBottomAccessory's _UIMorphable assertion and crashes
+        .sheet(isPresented: $isPassagePickerPresented) {
+            if #available(iOS 27.0, *) {
+                PassagePickerSheetView()
+                    .navigationTransition(.zoom(sourceID: PassagePickerView.presentationID,
+                                                in: passagePickerNamespace))
+            } else {
+                PassagePickerSheetView()
+            }
+        }
+        // Annotation editor: same reason as the passage picker
+        .sheet(item: $annotationEditor,
+               onDismiss: {
+            // Deselect on close
+            if didAnnotationSaveComplete {
+                withAnimation(.snappy(duration: 0.35)) {
+                    readerStore.selectedVerses = nil
+                }
+            }
+            didAnnotationSaveComplete = false // reset
+        }, content: { editor in
+            AnnotationEditorSheetView(
+                editor: editor,
+                bibleCatalogStore: bibleCatalogStore,
+                onSaveCompleted: {
+                    didAnnotationSaveComplete = true
+                })
+                .presentationDragIndicator(.visible)
+        })
+        // A highlight popover belongs to one selection; never carry it into another
+        .onChange(of: readerStore.selectedVerses) {
+            isHighlightPopoverPresented = false
         }
         // Load Library data -- added here alongside existing .task in LibraryView
         // to prevent flashing of abbreviations on initial Library view load
@@ -163,6 +228,32 @@ struct ContentView: View {
         .onChange(of: shouldDisableIdleTimer, initial: true) { _, disabled in
             UIApplication.shared.isIdleTimerDisabled = disabled
         }
+    }
+
+    /// Invisible point the highlight popover hangs from
+    private var highlightPopoverAnchor: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            // attached before .padding so it anchors to 1x1 point, not padded box
+            .popover(isPresented: $isHighlightPopoverPresented,
+                     attachmentAnchor: .point(.bottom),
+                     arrowEdge: .bottom) {
+                // Close popover before saving/deleting; both deselect
+                HighlightPickerView(
+                    onCreateRequested: { color in
+                        isHighlightPopoverPresented = false
+                        readerStore.save(.highlight(color))
+                    },
+                    onDeleteRequested: {
+                        isHighlightPopoverPresented = false
+                        readerStore.deleteHighlights()
+                    },
+                    existingHighlightColors: readerStore.selectionHighlightColors
+                )
+            }
+            .padding(.trailing, Self.highlightPopoverTrailingInset)
     }
 }
 

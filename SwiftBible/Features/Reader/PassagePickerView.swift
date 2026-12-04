@@ -41,16 +41,24 @@ struct PassagePickerView: View {
         || !readerStore.nextAdjacentChapterExists
     }
 
+    // MARK: Properties (Sheet)
+
+    /// Is the book/translation picker sheet showing? Owned by ContentView
+    ///
+    /// Sheet can't live inside tab bar accessory bc on iOS 26.3, accessory's hosting
+    /// view is replaced while sheet opens & SwiftUI dismisses sheets whose presenting
+    /// view is deallocated
+    @Binding var isPickerSheetPresented: Bool
+
+    /// Zoom transition namespace, shared with ContentView's .sheet (zoom is iOS 27+ only)
+    let presentationNamespace: Namespace.ID
+
+    /// Zoom transition source ID, shared with ContentView's .sheet
+    static let presentationID = "PassagePickerSheet"
+
     // MARK: Properties (Private, State)
 
     @State var triggerHaptic: Bool = false
-
-    /// Is the book/translation picker sheet showing?
-    @State private var isPickerSheetPresented = false
-
-    /// Used for Zoom transition
-    @Namespace private var presentationNamespace
-    private static let presentationID = UUID()
 
     // MARK: Properties (Private, Dynamic Type)
 
@@ -165,11 +173,7 @@ struct PassagePickerView: View {
         .foregroundStyle(.primary) // Automatically adapts to light/dark
         // label truncates at the largest sizes; a long press shows it in full
         .accessibilityShowsLargeContentViewer()
-        .sheet(isPresented: $isPickerSheetPresented) {
-            PassagePickerSheetView()
-                .navigationTransition(.zoom(sourceID: PassagePickerView.presentationID,
-                                            in: presentationNamespace))
-        }
+        // sheet itself is attached in ContentView; see isPickerSheetPresented
         .matchedTransitionSource(id: PassagePickerView.presentationID,
                                  in: presentationNamespace)
     }
