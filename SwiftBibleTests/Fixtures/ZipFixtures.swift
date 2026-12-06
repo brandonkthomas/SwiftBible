@@ -2,7 +2,7 @@
 //  ZipFixtures.swift
 //  SwiftBibleTests
 //
-//  Created by Claude on 2026-11-26.
+//  Created by Brandon Thomas on 2026-11-26.
 //
 
 import Foundation

@@ -58,6 +58,33 @@ final class AppEnvironment {
         #endif
     }
 
+    /// True when launched with `-uiTestFixtures` (DEBUG builds only; set by `ReaderRegressionUITests`)
+    /// Bible content, caches, library, and preferences come from `UITestFixtures` and in-memory stores:
+    /// no YouVersion/Crossway requests, no iCloud, no tips
+    private static var isUsingUITestFixtures: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-uiTestFixtures")
+        #else
+        false
+        #endif
+    }
+
+    /// Library store is in memory (seeded) rather than on disk
+    private static var usesInMemoryLibrary: Bool {
+        isSeedingLibrary || isUsingUITestFixtures
+    }
+
+    /// Fresh, empty preferences per UI test launch, so the Reader always opens Genesis 1
+    private static func makeUserDefaults() -> UserDefaults {
+        let suiteName = "SwiftBible.uiTestFixtures"
+        guard isUsingUITestFixtures,
+              let fixtureDefaults = UserDefaults(suiteName: suiteName) else {
+            return .standard
+        }
+        fixtureDefaults.removePersistentDomain(forName: suiteName)
+        return fixtureDefaults
+    }
+
     // MARK: Init
 
     // Failable init is not desirable here;
@@ -69,8 +96,10 @@ final class AppEnvironment {
         self.appConfiguration = appConfiguration
 
         // deps (set to self @ bottom of init)
-        let prefStore = PreferencesStore(userDefaults: .standard,
-                                         ubiquitousStore: Self.isRunningTests ? nil : NSUbiquitousKeyValueStore.default)
+        let prefStore = PreferencesStore(userDefaults: Self.makeUserDefaults(),
+                                         ubiquitousStore: Self.isRunningTests || Self.isUsingUITestFixtures
+                                         ? nil
+                                         : NSUbiquitousKeyValueStore.default)
 
         // ModelContainer - app-wide @Model storage
         do {
@@ -80,7 +109,7 @@ final class AppEnvironment {
                 !Self.isRunningTests && prefStore.syncAnnotationsToICloud
                 ? .private("iCloud.net.brandonthomas.SwiftBible")
                 : .none
-            let modelConfiguration = Self.isSeedingLibrary
+            let modelConfiguration = Self.usesInMemoryLibrary
                 ? ModelConfiguration(isStoredInMemoryOnly: true,
                                      cloudKitDatabase: .none)
                 : ModelConfiguration(url: AppDirectories.libraryStore,
@@ -90,7 +119,7 @@ final class AppEnvironment {
             do {
                 if let currentBuildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as? String,
                    !Self.isRunningTests,
-                   !Self.isSeedingLibrary {
+                   !Self.usesInMemoryLibrary {
                     let backupURL = AppDirectories.libraryStoreBackups
 
                     let backup = LibraryStoreBackup(storeURL: modelConfiguration.url,
@@ -114,9 +143,12 @@ final class AppEnvironment {
         let libraryRepository = SwiftDataLibraryRepository(modelContainer: modelContainer)
 
         #if DEBUG
-        if Self.isSeedingLibrary {
+        if Self.usesInMemoryLibrary {
+            let seedAnnotations = Self.isUsingUITestFixtures
+                ? UITestFixtures.annotations
+                : LibrarySeedFixtures.annotations
             do {
-                for annotation in LibrarySeedFixtures.annotations {
+                for annotation in seedAnnotations {
                     try libraryRepository.save(annotation)
                 }
             } catch {
@@ -158,16 +190,24 @@ final class AppEnvironment {
             Self.logger.error("Missing CROSSWAY_APP_KEY in bundled Secrets.plist; ESV routing disabled")
         }
 
-        let bibleRepository = RoutingBibleRepository(fallbackRepository: youVersionRepository,
-                                                     routes: routes)
+        var bibleRepository: any BibleRepository = RoutingBibleRepository(fallbackRepository: youVersionRepository,
+                                                                          routes: routes)
+        #if DEBUG
+        if Self.isUsingUITestFixtures {
+            bibleRepository = FakeBibleRepository(books: UITestFixtures.books,
+                                                  passages: UITestFixtures.passages)
+        }
+        #endif
 
         // BiblePassageStore (+ DiskPassageCache)
-        var passageCache: any PassageCache
-        do {
-            passageCache = try DiskPassageCache()
-        } catch {
-            Self.logger.error("Failed to initialize DiskPassageCache: \(error.localizedDescription)")
-            passageCache = InMemoryPassageCache()
+        // UI test fixtures skip the disk caches, which hold real translations and passages
+        var passageCache: any PassageCache = InMemoryPassageCache()
+        if !Self.isUsingUITestFixtures {
+            do {
+                passageCache = try DiskPassageCache()
+            } catch {
+                Self.logger.error("Failed to initialize DiskPassageCache: \(error.localizedDescription)")
+            }
         }
 
         // NetworkMonitor - live connection status (online only passages, reload on reconnect)
@@ -175,17 +215,23 @@ final class AppEnvironment {
         networkMonitor.start()
         self.networkMonitor = networkMonitor
 
+        // UI test fixtures never go offline: the fake repository needs no connection
+        let networkStatus: any NetworkStatusProviding = Self.isUsingUITestFixtures
+            ? AlwaysOnlineNetworkStatus()
+            : networkMonitor
+
         self.passageStore = BiblePassageStore(repository: bibleRepository,
                                               passageCache: passageCache,
-                                              networkStatus: networkMonitor)
+                                              networkStatus: networkStatus)
 
         // BibleCatalogStore (+ DiskCatalogCache)
-        var catalogCache: any CatalogCache
-        do {
-            catalogCache = try DiskCatalogCache()
-        } catch {
-            Self.logger.error("Failed to initialize DiskCatalogCache: \(error.localizedDescription)")
-            catalogCache = InMemoryCatalogCache()
+        var catalogCache: any CatalogCache = InMemoryCatalogCache()
+        if !Self.isUsingUITestFixtures {
+            do {
+                catalogCache = try DiskCatalogCache()
+            } catch {
+                Self.logger.error("Failed to initialize DiskCatalogCache: \(error.localizedDescription)")
+            }
         }
 
         self.catalogStore = BibleCatalogStore(repository: bibleRepository,
@@ -219,6 +265,10 @@ final class AppEnvironment {
                 // archived/TestFlight builds never get scheme arguments)
                 if ProcessInfo.processInfo.arguments.contains("-resetTips") {
                     try Tips.resetDatastore()
+                }
+                // Tip popovers would cover the controls UI tests tap
+                if Self.isUsingUITestFixtures {
+                    Tips.hideAllTipsForTesting()
                 }
                 try Tips.configure()
             } catch {

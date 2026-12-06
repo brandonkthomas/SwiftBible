@@ -9,6 +9,9 @@
     }
   ],
   "defaultOptions" : {
+    "commandLineArgumentEntries" : [
+
+    ],
     "testInteropMode" : "complete",
     "testTimeoutsEnabled" : true
   },
