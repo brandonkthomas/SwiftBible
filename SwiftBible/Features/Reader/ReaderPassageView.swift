@@ -87,94 +87,103 @@ struct ReaderPassageView: View {
     /// Keep track of which verses are being deselected (so highlight remove renderer can paint deltas)
     @State private var fadingVerses: ClosedRange<Int>?
 
-    // MARK: Properties (Scrolling, Private)
-
-    /// Scroll position keyed by paragraph index (the ForEach ids inside .scrollTargetLayout())
-    @State private var scrollPosition = ScrollPosition(idType: Int.self)
-
     // MARK: Views
 
     /// Reader view
     var body: some View {
         // TODO: add edge swipe custom animation for prev/next chapters
-        ScrollView {
-            // LazyVStack only renders components when they're visible BUT it makes scrollbar jumpy
-            VStack {
-                Group {
-                    let paragraphs = renderedPassage.paragraphs
+        // ScrollViewReader rather than .scrollPosition: user scrolling never writes view state
+        //   so the paragraphs aren't rebuilt each time a new one reaches the top (laggy in Micah)
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                // LazyVStack only renders components when they're visible BUT it makes scrollbar jumpy
+                VStack {
+                    Group {
+                        let paragraphs = renderedPassage.paragraphs
 
-                    // all integer indexes (0-based); stop before paragraphs.count
-                    ForEach(0..<paragraphs.count, id: \.self) { paragraphIndex in
-                        // where did we last tap?
-                        // only the tapped paragraph gets index;
-                        // others get fallback origin rect calculation
-                        let origin = tappedParagraphIndex == paragraphIndex ? tapLocation : nil
+                        // all integer indexes (0-based); stop before paragraphs.count
+                        ForEach(0..<paragraphs.count, id: \.self) { paragraphIndex in
+                            // where did we last tap?
+                            // only the tapped paragraph gets index;
+                            // others get fallback origin rect calculation
+                            let origin = tappedParagraphIndex == paragraphIndex ? tapLocation : nil
 
-                        // build this paragraph into a Text view
-                        PassageTextRenderer.text(for: paragraphs[paragraphIndex].runs,
-                                                 readerTheme: readerTheme,
-                                                 dynamicTypeSize: scriptureDynamicTypeSize,
-                                                 footnoteMarkerMode: .collapsed)
-                            // custom leading padding for inline/block quote styles
-                            .padding(.leading,
-                                     PassageTextRenderer.leadingPadding(for: paragraphs[paragraphIndex].style))
-                            // custom TextRenderer to support verse highlights w/ animations
-                            .textRenderer(VerseHighlightRenderer(
-                                settledVerses: settledVerses,
-                                revealingVerses: revealingVerses,
-                                fadingVerses: fadingVerses,
-                                annotatedVerses: readerStore.passageVersesWithTextAnnotations,
-                                tapOrigin: origin,
-                                progress: revealProgress,
-                                fadeProgress: fadeProgress,
-                                bookmarkColor: readerTheme.backgroundColor,
-                                persistedHighlights: readerStore.passageHighlightColors))
-                            // the renderer's highlights are drawn only, so VoiceOver can't detect them
-                            .accessibilityValue(highlightedVersesAccessibilityValue(for: paragraphs[paragraphIndex]))
-                            // record tap gestures for use with VerseHighlightRenderer
-                            .simultaneousGesture(SpatialTapGesture(coordinateSpace: .local)
-                                .onEnded {
-                                    value in tapLocation = value.location
-                                    tappedParagraphIndex = paragraphIndex
-                                }
-                            )
-                            // enlarged footnote marker tap areas, placed over the laid-out "†" runs;
-                            // sits above the Text so it wins taps over the verse links underneath
-                            .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
-                                GeometryReader { proxy in
-                                    ForEach(footnoteTapTargets(in: layouts, proxy: proxy)) { target in
-                                        Color.clear
-                                            .contentShape(Rectangle())
-                                            .frame(width: target.rect.width, height: target.rect.height)
-                                            .position(x: target.rect.midX, y: target.rect.midY)
-                                            .onTapGesture {
-                                                selectedVerseRangeForFootnote = target.verseRange
-                                            }
-                                            // VoiceOver uses the marker's link instead
-                                            .accessibilityHidden(true)
+                            // build this paragraph into a Text view
+                            PassageTextRenderer.text(for: paragraphs[paragraphIndex].runs,
+                                                     readerTheme: readerTheme,
+                                                     dynamicTypeSize: scriptureDynamicTypeSize,
+                                                     footnoteMarkerMode: .collapsed)
+                                // custom leading padding for inline/block quote styles
+                                .padding(.leading,
+                                         PassageTextRenderer.leadingPadding(for: paragraphs[paragraphIndex].style))
+                                // custom TextRenderer to support verse highlights w/ animations
+                                .textRenderer(VerseHighlightRenderer(
+                                    settledVerses: settledVerses,
+                                    revealingVerses: revealingVerses,
+                                    fadingVerses: fadingVerses,
+                                    annotatedVerses: readerStore.passageVersesWithTextAnnotations,
+                                    tapOrigin: origin,
+                                    progress: revealProgress,
+                                    fadeProgress: fadeProgress,
+                                    bookmarkColor: readerTheme.backgroundColor,
+                                    persistedHighlights: readerStore.passageHighlightColors))
+                                // the renderer's highlights are drawn only, so VoiceOver can't detect them
+                                .accessibilityValue(highlightedVersesAccessibilityValue(for: paragraphs[paragraphIndex]))
+                                // record tap gestures for use with VerseHighlightRenderer
+                                .simultaneousGesture(SpatialTapGesture(coordinateSpace: .local)
+                                    .onEnded {
+                                        value in tapLocation = value.location
+                                        tappedParagraphIndex = paragraphIndex
+                                    }
+                                )
+                                // enlarged footnote marker tap areas, placed over the laid-out "†" runs;
+                                // sits above the Text so it wins taps over the verse links underneath
+                                .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+                                    GeometryReader { proxy in
+                                        ForEach(footnoteTapTargets(in: layouts, proxy: proxy)) { target in
+                                            Color.clear
+                                                .contentShape(Rectangle())
+                                                .frame(width: target.rect.width, height: target.rect.height)
+                                                .position(x: target.rect.midX, y: target.rect.midY)
+                                                .onTapGesture {
+                                                    selectedVerseRangeForFootnote = target.verseRange
+                                                }
+                                                // VoiceOver uses the marker's link instead
+                                                .accessibilityHidden(true)
+                                        }
                                     }
                                 }
-                            }
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .lineHeight(AttributedString.LineHeight.exact(points: passageLineHeight))
+                    .font(readerTheme.scriptureFont)
+                    .dynamicTypeSize(scriptureDynamicTypeSize)
+                    // inset on L/R edges; spacing between paragraphs
+                    .padding(EdgeInsets(top: 2,
+                                        leading: CGFloat(readerTheme.marginPoints),
+                                        bottom: 2,
+                                        trailing: CGFloat(readerTheme.marginPoints)))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .lineHeight(AttributedString.LineHeight.exact(points: passageLineHeight))
-                .font(readerTheme.scriptureFont)
-                .dynamicTypeSize(scriptureDynamicTypeSize)
-                // inset on L/R edges; spacing between paragraphs
-                .padding(EdgeInsets(top: 2,
-                                    leading: CGFloat(readerTheme.marginPoints),
-                                    bottom: 2,
-                                    trailing: CGFloat(readerTheme.marginPoints)))
+                // prevent tab bar from covering up bottom few lines (HACK?)
+                .padding(EdgeInsets(top: 24,
+                                    leading: 0,
+                                    bottom: 75,
+                                    trailing: 0))
             }
-            .scrollTargetLayout()
-            // prevent tab bar from covering up bottom few lines (HACK?)
-            .padding(EdgeInsets(top: 24,
-                                leading: 0,
-                                bottom: 75,
-                                trailing: 0))
+            // Handle deselection animations/etc ONCE (applies to all callers across all views)
+            .onChange(of: readerStore.selectedVerses) {
+                if readerStore.selectedVerses == nil {
+                    fadeOutVerses(currentlyHighlightedVerses)
+                } else {
+                    revealExternalSelection(scrollProxy: scrollProxy)
+                }
+            }
+            // passage view is rebuilt on every open, so this is the main path for external selections
+            .onAppear {
+                revealExternalSelection(scrollProxy: scrollProxy)
+            }
         }
-        .scrollPosition($scrollPosition)
         // Bind footnote tap to set selectedVerse
         // Bind verse tap to selection/store/animations
         .environment(\.openURL, OpenURLAction { url in
@@ -248,18 +257,6 @@ struct ReaderPassageView: View {
                 editor: editor,
                 bibleCatalogStore: bibleCatalogStore)
                 .presentationDragIndicator(.visible)
-        }
-        // Handle deselection animations/etc ONCE (applies to all callers across all views)
-        .onChange(of: readerStore.selectedVerses) {
-            if readerStore.selectedVerses == nil {
-                fadeOutVerses(currentlyHighlightedVerses)
-            } else {
-                revealExternalSelection()
-            }
-        }
-        // passage view is rebuilt on every open, so this is the main path for external selections
-        .onAppear {
-            revealExternalSelection()
         }
         // trigger slight haptic on selection change
         .sensoryFeedback(.selection, trigger: readerStore.selectedVerses)
@@ -368,7 +365,7 @@ struct ReaderPassageView: View {
     /// Reveal + scroll to a selection this view didn't make (e.g. opened from Library/Search)
     ///
     /// Taps already sync currentlyHighlightedVerses with the store, so they never reach here
-    private func revealExternalSelection() {
+    private func revealExternalSelection(scrollProxy: ScrollViewProxy) {
         guard let selectedVerses = readerStore.selectedVerses,
               selectedVerses != currentlyHighlightedVerses else {
             return
@@ -386,7 +383,7 @@ struct ReaderPassageView: View {
         }
 
         if let paragraphIndex = renderedPassage.paragraphIndex(containing: selectedVerses.lowerBound) {
-            scrollPosition.scrollTo(id: paragraphIndex, anchor: .top)
+            scrollProxy.scrollTo(paragraphIndex, anchor: .top)
         }
     }
 

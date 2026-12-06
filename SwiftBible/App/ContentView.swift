@@ -139,10 +139,10 @@ struct ContentView: View {
             }
             .background(TabBarExpansionReader(isExpanded: $isTabBarExpanded))
         }
-        // Highlight popover: hangs from a stand-in placed exactly over the accessory's pen
+        // Highlight popover hangs from a stand-in placed exactly over the accessory's pen
         //   button, which VerseActionsView reports as an anchor preference
-        // Not attached to the pen itself: on iOS 26.3, re-running this body rebuilds the
-        //   accessory's view, which closes and reopens a popover attached inside it
+        // On iOS 26.3, re-running this body rebuilds the accessory's view, which closes and
+        //   reopens popovers attached inside it
         .overlayPreferenceValue(HighlightButtonAnchorKey.self) { anchor in
             GeometryReader { proxy in
                 if let anchor {
