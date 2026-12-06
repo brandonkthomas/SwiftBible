@@ -22,9 +22,6 @@ struct ReaderPassageView: View {
     /// What is the system Dynamic Type setting?
     @Environment(\.dynamicTypeSize) private var systemDynamicTypeSize
 
-    /// Is the tab bar accessory currently collapsed or expanded?
-    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
-
     /// What's our current configured theme?
     @Environment(\.readerTheme) private var readerTheme
 
@@ -103,30 +100,32 @@ struct ReaderPassageView: View {
 
                         // all integer indexes (0-based); stop before paragraphs.count
                         ForEach(0..<paragraphs.count, id: \.self) { paragraphIndex in
-                            // where did we last tap?
-                            // only the tapped paragraph gets index;
-                            // others get fallback origin rect calculation
-                            let origin = tappedParagraphIndex == paragraphIndex ? tapLocation : nil
+                            // Each paragraph only gets the selection state that touches its own verses;
+                            //   untouched paragraphs get identical values on every tap, so SwiftUI skips
+                            //   rebuilding/redrawing them (Micah 1 has 64 paragraphs)
+                            let verseSpan = paragraphs[paragraphIndex].verseSpan
+                            let revealing = Self.overlap(revealingVerses, with: verseSpan)
+                            let fading = Self.overlap(fadingVerses, with: verseSpan)
 
-                            // build this paragraph into a Text view
-                            PassageTextRenderer.text(for: paragraphs[paragraphIndex].runs,
-                                                     readerTheme: readerTheme,
-                                                     dynamicTypeSize: scriptureDynamicTypeSize,
-                                                     footnoteMarkerMode: .collapsed)
-                                // custom leading padding for inline/block quote styles
-                                .padding(.leading,
-                                         PassageTextRenderer.leadingPadding(for: paragraphs[paragraphIndex].style))
-                                // custom TextRenderer to support verse highlights w/ animations
-                                .textRenderer(VerseHighlightRenderer(
-                                    settledVerses: settledVerses,
-                                    revealingVerses: revealingVerses,
-                                    fadingVerses: fadingVerses,
-                                    annotatedVerses: readerStore.passageVersesWithTextAnnotations,
-                                    tapOrigin: origin,
-                                    progress: revealProgress,
-                                    fadeProgress: fadeProgress,
-                                    bookmarkColor: readerTheme.backgroundColor,
-                                    persistedHighlights: readerStore.passageHighlightColors))
+                            ReaderPassageParagraphText(
+                                paragraph: paragraphs[paragraphIndex],
+                                readerTheme: readerTheme,
+                                dynamicTypeSize: scriptureDynamicTypeSize,
+                                settledVerses: Self.overlap(settledVerses, with: verseSpan),
+                                revealingVerses: revealing,
+                                fadingVerses: fading,
+                                annotatedVerses: readerStore.passageVersesWithTextAnnotations,
+                                // only the tapped paragraph gets an origin;
+                                // others get fallback origin rect calculation
+                                tapOrigin: revealing != nil && tappedParagraphIndex == paragraphIndex
+                                    ? tapLocation
+                                    : nil,
+                                // constant unless this paragraph is animating, so the animation only
+                                //   redraws the paragraphs it touches
+                                progress: revealing != nil ? revealProgress : 1,
+                                fadeProgress: fading != nil ? fadeProgress : 0,
+                                persistedHighlights: readerStore.passageHighlightColors)
+                                .equatable()
                                 // the renderer's highlights are drawn only, so VoiceOver can't detect them
                                 .accessibilityValue(highlightedVersesAccessibilityValue(for: paragraphs[paragraphIndex]))
                                 // record tap gestures for use with VerseHighlightRenderer
@@ -387,6 +386,16 @@ struct ReaderPassageView: View {
         }
     }
 
+    /// selection range IF it touches a paragraph's verses; otherwise nil (renderer draws
+    ///   nothing for it in that paragraph either way)
+    private static func overlap(_ verses: ClosedRange<Int>?,
+                                with verseSpan: ClosedRange<Int>?) -> ClosedRange<Int>? {
+        guard let verses, let verseSpan, verses.overlaps(verseSpan) else {
+            return nil
+        }
+        return verses
+    }
+
     /// what range is currently visible as highlighted?
     private var currentlyHighlightedVerses: ClosedRange<Int>? {
         let settledVerses = self.settledVerses
@@ -460,6 +469,44 @@ struct ReaderPassageView: View {
         }
 
         return targets
+    }
+}
+
+/// Scripture text for 1 para drawn w/ verse highlights
+///
+/// Equatable so a verse tap only rebuilds and redraws paragraphs whose highlight values changed
+///   instead of every paragraph in the chapter
+private struct ReaderPassageParagraphText: View, Equatable {
+    let paragraph: RenderedParagraph
+    let readerTheme: ReaderThemeResolved
+    let dynamicTypeSize: DynamicTypeSize
+    let settledVerses: ClosedRange<Int>?
+    let revealingVerses: ClosedRange<Int>?
+    let fadingVerses: ClosedRange<Int>?
+    let annotatedVerses: Set<Int>
+    let tapOrigin: CGPoint?
+    let progress: CGFloat
+    let fadeProgress: CGFloat
+    let persistedHighlights: [Int: VerseAnnotationHighlightColor]
+
+    var body: some View {
+        PassageTextRenderer.text(for: paragraph.runs,
+                                 readerTheme: readerTheme,
+                                 dynamicTypeSize: dynamicTypeSize,
+                                 footnoteMarkerMode: .collapsed)
+            // custom leading padding for inline/block quote styles
+            .padding(.leading, PassageTextRenderer.leadingPadding(for: paragraph.style))
+            // custom TextRenderer to support verse highlights w/ animations
+            .textRenderer(VerseHighlightRenderer(
+                settledVerses: settledVerses,
+                revealingVerses: revealingVerses,
+                fadingVerses: fadingVerses,
+                annotatedVerses: annotatedVerses,
+                tapOrigin: tapOrigin,
+                progress: progress,
+                fadeProgress: fadeProgress,
+                bookmarkColor: readerTheme.backgroundColor,
+                persistedHighlights: persistedHighlights))
     }
 }
 

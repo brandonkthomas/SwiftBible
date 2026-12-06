@@ -13,6 +13,16 @@ nonisolated struct RenderedParagraph: Equatable {
 
     var style: RenderedParagraphStyle = .paragraph
     var runs: [RenderedPassageRun]
+
+    /// First...last verse number in this paragraph's runs (nil when no verses/headings)
+    var verseSpan: ClosedRange<Int>? {
+        let verseRanges = runs.compactMap(\.verseRange)
+        guard let firstVerse = verseRanges.map(\.startVerse).min(),
+              let lastVerse = verseRanges.map({ max($0.endVerse ?? $0.startVerse, $0.startVerse) }).max() else {
+            return nil
+        }
+        return firstVerse...lastVerse
+    }
 }
 
 /// Style to present the rendered paragraph in (para, line quote, indented quote)
