@@ -45,10 +45,6 @@ struct ContentView: View {
     /// Is the verse actions' highlight color popover showing?
     @State private var isHighlightPopoverPresented = false
 
-    /// Distance from screen's trailing edge to accessory's pen button, expanded OR
-    /// collapsed (measured on iPhone 14 iOS 26.3 @ 125-133 pt) ... popover's arrow points here
-    private static let highlightPopoverTrailingInset: CGFloat = 129
-
     /// Home Screen quick action handoff from the scene delegate
     private let quickActionRouter = QuickActionRouter.shared
 
@@ -110,10 +106,6 @@ struct ContentView: View {
         TabView(selection: selectedTabBinding) {
             Tab("Read", systemImage: "book", value: CurrentTab.read) {
                 ReaderView()
-                    // anchor for highlight popover -- right above accessory's pen button
-                    .overlay(alignment: .bottomTrailing) {
-                        highlightPopoverAnchor
-                    }
                 // TODO: Listen Mode (v1.1)
                 // TODO: move to ViewModifier
                     //.listenModeButton(isTabBarExpanded: isTabBarExpanded)
@@ -146,6 +138,17 @@ struct ContentView: View {
                 }
             }
             .background(TabBarExpansionReader(isExpanded: $isTabBarExpanded))
+        }
+        // Highlight popover: hangs from a stand-in placed exactly over the accessory's pen
+        //   button, which VerseActionsView reports as an anchor preference
+        // Not attached to the pen itself: on iOS 26.3, re-running this body rebuilds the
+        //   accessory's view, which closes and reopens a popover attached inside it
+        .overlayPreferenceValue(HighlightButtonAnchorKey.self) { anchor in
+            GeometryReader { proxy in
+                if let anchor {
+                    highlightPopoverAnchor(in: proxy[anchor])
+                }
+            }
         }
         // Passage picker: presented from here because accessory's view can be
         //   deallocated mid-pres which dismisses any sheet it owns
@@ -230,15 +233,13 @@ struct ContentView: View {
         }
     }
 
-    /// Invisible point the highlight popover hangs from
-    private var highlightPopoverAnchor: some View {
+    /// Invisible copy of the pen button's frame that the highlight popover hangs from
+    private func highlightPopoverAnchor(in buttonFrame: CGRect) -> some View {
         Color.clear
-            .frame(width: 1, height: 1)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            // attached before .padding so it anchors to 1x1 point, not padded box
+            .frame(width: buttonFrame.width, height: buttonFrame.height)
+            // attached before .position so it anchors to the pen's frame, not the full overlay
             .popover(isPresented: $isHighlightPopoverPresented,
-                     attachmentAnchor: .point(.bottom),
+                     attachmentAnchor: .point(.top),
                      arrowEdge: .bottom) {
                 // Close popover before saving/deleting; both deselect
                 HighlightPickerView(
@@ -253,7 +254,9 @@ struct ContentView: View {
                     existingHighlightColors: readerStore.selectionHighlightColors
                 )
             }
-            .padding(.trailing, Self.highlightPopoverTrailingInset)
+            .position(x: buttonFrame.midX, y: buttonFrame.midY)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

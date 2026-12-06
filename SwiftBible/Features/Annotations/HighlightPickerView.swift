@@ -64,13 +64,15 @@ struct HighlightPickerView: View {
         }) {
             Group {
                 if selected {
+                    // color the symbol only: a foreground style on the framed label turns off
+                    // the interactive glass press effect (iOS 26.3 + 27.2)
                     Image(systemName: "checkmark")
+                        .foregroundStyle(Color.primary)
                 } else {
                     Text(verbatim: "")
                 }
             }
             .frame(width: buttonSize, height: buttonSize)
-            .foregroundColor(Color.primary)
         }
         // on the Button: its visible content is only a checkmark or empty text
         .accessibilityLabel(selected

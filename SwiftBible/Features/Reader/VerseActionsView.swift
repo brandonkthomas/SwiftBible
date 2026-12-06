@@ -247,6 +247,8 @@ struct VerseActionsView: View {
         }
         .accessibilityLabel(showEraser ? Text("Remove Highlight") : Text("Highlight"))
         .accessibilityShowsLargeContentViewer()
+        // hand the pen's frame to ContentView which hangs highlight popover from it
+        .anchorPreference(key: HighlightButtonAnchorKey.self, value: .bounds) { $0 }
     }
 
     // MARK: Functions (Private)
@@ -257,6 +259,18 @@ struct VerseActionsView: View {
             return
         }
         lastSelectionShowedEraser = readerStore.selectionContainsHighlight
+    }
+}
+
+/// Pen button's frame, read by ContentView's .overlayPreferenceValue to place the highlight popover
+///
+/// preference (not @State) because it travels up during layout without re-running ContentView's body
+struct HighlightButtonAnchorKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+
+    /// Keep the first reported frame; there is only one pen button
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
     }
 }
 
