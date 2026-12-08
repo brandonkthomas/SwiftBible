@@ -36,4 +36,10 @@ nonisolated enum AppDirectories {
         applicationSupport
             .appending(path: "LibraryStoreBackups", directoryHint: .isDirectory)
     }
+
+    /// Sandboxed "/Library/Application Support/net.brandonthomas.SwiftBible/ListenModel/"  path
+    static var listenModel: URL {
+        applicationSupport
+            .appending(path: "ListenModel", directoryHint: .isDirectory)
+    }
 }

@@ -60,6 +60,25 @@ enum ZipFixtures {
         AAIAbwAAAFcAAAAAAA==
         """)!
 
+    /// 624 bytes: a tiny stand-in for the Phonon model archive, laid out like the real
+    /// `phonon-31m-en-coreml.zip` (one top folder, `phonon-31m-en/`), all deflate:
+    /// - `phonon-31m-en/bundle.json`: `{"built":1,"files":[...]}` listing the two files below
+    ///   with their sizes and SHA-256, as `PhononModels` expects
+    /// - `phonon-31m-en/model.bin`: "model"
+    /// - `phonon-31m-en/voices/Default.safetensors`: "default"
+    static let modelBundle = Data(base64Encoded: """
+        UEsDBBQAAAAIAAAAel0KYo1ttgAAAPoAAAAZAAAAcGhvbm9uLTMxbS1lbi9idW5kbGUuanNvbk3OO27DMBBF0b1MLTjk\
+        8K86uwhSDOcDC1CswJRTxNDeo8pI94BXnPuE/ljWHWY/gS2rDpg/nvBN+xVm+NpE10tfbjDBWH4V5nSOK2HK59tCQY7F\
+        qZJIUpbGgUtk7IF7DsGqoqGRlNYwOXJWnOSEPfeKSSMc00v62RbW8fauRo91vwwy3fU2tvt40eUfHQpVVfasvuVaxAc0\
+        xeaSF6aMTXyOesa1VDv56CVZ9CHQGeVyrQbH5/EHUEsDBBQAAAAIAAAAel3ZcpXXBwAAAAUAAAAXAAAAcGhvbm9uLTMx\
+        bS1lbi9tb2RlbC5iaW7LzU9JzQEAUEsDBBQAAAAIAAAAel3fAF7jCQAAAAcAAAAoAAAAcGhvbm9uLTMxbS1lbi92b2lj\
+        ZXMvRGVmYXVsdC5zYWZldGVuc29yc0tJTUsszSkBAFBLAQIUAxQAAAAIAAAAel0KYo1ttgAAAPoAAAAZAAAAAAAAAAAA\
+        AACAAQAAAABwaG9ub24tMzFtLWVuL2J1bmRsZS5qc29uUEsBAhQDFAAAAAgAAAB6XdlyldcHAAAABQAAABcAAAAAAAAA\
+        AAAAAIAB7QAAAHBob25vbi0zMW0tZW4vbW9kZWwuYmluUEsBAhQDFAAAAAgAAAB6Xd8AXuMJAAAABwAAACgAAAAAAAAA\
+        AAAAAIABKQEAAHBob25vbi0zMW0tZW4vdm9pY2VzL0RlZmF1bHQuc2FmZXRlbnNvcnNQSwUGAAAAAAMAAwDiAAAAeAEA\
+        AAAA
+        """)!
+
     /// 22 bytes: a zip with no entries is only the end record (0 entries, file list at byte 0).
     static let empty = Data(base64Encoded: "UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==")!
 }

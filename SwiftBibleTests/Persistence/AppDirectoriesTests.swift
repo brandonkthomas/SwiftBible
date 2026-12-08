@@ -56,4 +56,13 @@ struct AppDirectoriesTests {
 
         #expect(AppDirectories.libraryStoreBackups == expected)
     }
+
+    /// Listen Mode's speech model (325 MB) lives in its own Application Support folder
+    @Test func listenModelIsInsideApplicationSupport() {
+        let expected = URL.applicationSupportDirectory
+            .appending(path: "net.brandonthomas.SwiftBible", directoryHint: .isDirectory)
+            .appending(path: "ListenModel", directoryHint: .isDirectory)
+
+        #expect(AppDirectories.listenModel == expected)
+    }
 }
