@@ -76,6 +76,12 @@ struct VerseActionsView: View {
     /// Is the highlight color popover showing? Presented by ContentView
     @Binding var isHighlightPopoverPresented: Bool
 
+    /// Pen button's frame in global coordinates; ContentView hangs the highlight popover from it
+    ///
+    /// Not an anchor preference: reading a preference from inside the tab bar accessory breaks
+    ///   the accessory's PassagePickerView <-> VerseActionsView transition
+    @Binding var highlightButtonFrame: CGRect?
+
     // MARK: Properties (Private, State)
 
     /// Eraser state as of the last live selection; only displayed while there is no selection
@@ -248,7 +254,11 @@ struct VerseActionsView: View {
         .accessibilityLabel(showEraser ? Text("Remove Highlight") : Text("Highlight"))
         .accessibilityShowsLargeContentViewer()
         // hand the pen's frame to ContentView which hangs highlight popover from it
-        .anchorPreference(key: HighlightButtonAnchorKey.self, value: .bounds) { $0 }
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            highlightButtonFrame = frame
+        }
     }
 
     // MARK: Functions (Private)
@@ -259,18 +269,6 @@ struct VerseActionsView: View {
             return
         }
         lastSelectionShowedEraser = readerStore.selectionContainsHighlight
-    }
-}
-
-/// Pen button's frame, read by ContentView's .overlayPreferenceValue to place the highlight popover
-///
-/// preference (not @State) because it travels up during layout without re-running ContentView's body
-struct HighlightButtonAnchorKey: PreferenceKey {
-    static let defaultValue: Anchor<CGRect>? = nil
-
-    /// Keep the first reported frame; there is only one pen button
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-        value = value ?? nextValue()
     }
 }
 

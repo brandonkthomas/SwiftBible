@@ -45,6 +45,11 @@ struct ContentView: View {
     /// Is the verse actions' highlight color popover showing?
     @State private var isHighlightPopoverPresented = false
 
+    /// Accessory's pen button frame (global coordinates), reported by VerseActionsView
+    ///
+    /// Only read inside HighlightPopoverAnchor so updates don't re-run this body
+    @State private var highlightButtonFrame: CGRect?
+
     /// Home Screen quick action handoff from the scene delegate
     private let quickActionRouter = QuickActionRouter.shared
 
@@ -134,21 +139,19 @@ struct ContentView: View {
                                       presentationNamespace: passagePickerNamespace)
                 } else {
                     VerseActionsView(annotationEditor: $annotationEditor,
-                                     isHighlightPopoverPresented: $isHighlightPopoverPresented)
+                                     isHighlightPopoverPresented: $isHighlightPopoverPresented,
+                                     highlightButtonFrame: $highlightButtonFrame)
                 }
             }
             .background(TabBarExpansionReader(isExpanded: $isTabBarExpanded))
         }
         // Highlight popover hangs from a stand-in placed exactly over the accessory's pen
-        //   button, which VerseActionsView reports as an anchor preference
+        //   button, whose frame VerseActionsView reports through highlightButtonFrame
         // On iOS 26.3, re-running this body rebuilds the accessory's view, which closes and
         //   reopens popovers attached inside it
-        .overlayPreferenceValue(HighlightButtonAnchorKey.self) { anchor in
-            GeometryReader { proxy in
-                if let anchor {
-                    highlightPopoverAnchor(in: proxy[anchor])
-                }
-            }
+        .overlay {
+            HighlightPopoverAnchor(buttonFrame: $highlightButtonFrame,
+                                   isPresented: $isHighlightPopoverPresented)
         }
         // Passage picker: presented from here because accessory's view can be
         //   deallocated mid-pres which dismisses any sheet it owns
@@ -232,31 +235,52 @@ struct ContentView: View {
             UIApplication.shared.isIdleTimerDisabled = disabled
         }
     }
+}
 
-    /// Invisible copy of the pen button's frame that the highlight popover hangs from
-    private func highlightPopoverAnchor(in buttonFrame: CGRect) -> some View {
-        Color.clear
-            .frame(width: buttonFrame.width, height: buttonFrame.height)
-            // attached before .position so it anchors to the pen's frame, not the full overlay
-            .popover(isPresented: $isHighlightPopoverPresented,
-                     attachmentAnchor: .point(.top),
-                     arrowEdge: .bottom) {
-                // Close popover before saving/deleting; both deselect
-                HighlightPickerView(
-                    onCreateRequested: { color in
-                        isHighlightPopoverPresented = false
-                        readerStore.save(.highlight(color))
-                    },
-                    onDeleteRequested: {
-                        isHighlightPopoverPresented = false
-                        readerStore.deleteHighlights()
-                    },
-                    existingHighlightColors: readerStore.selectionHighlightColors
-                )
+/// Invisible copy of the accessory's pen button frame that highlight popover hangs from
+///
+/// Made into own view so only this body re runs when pen's frame changes
+private struct HighlightPopoverAnchor: View {
+
+    @Environment(ReaderStore.self) private var readerStore: ReaderStore
+
+    /// Pen button frame in global coordinates; nil until VerseActionsView first appears
+    @Binding var buttonFrame: CGRect?
+
+    /// Is the highlight color popover showing?
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let buttonFrame {
+                // global -> this overlay's local coordinates
+                let origin = proxy.frame(in: .global).origin
+                let localFrame = buttonFrame.offsetBy(dx: -origin.x, dy: -origin.y)
+
+                Color.clear
+                    .frame(width: localFrame.width, height: localFrame.height)
+                    // attached before .position so it anchors to the pen's frame, not the full overlay
+                    .popover(isPresented: $isPresented,
+                             attachmentAnchor: .point(.top),
+                             arrowEdge: .bottom) {
+                        // Close popover before saving/deleting; both deselect
+                        HighlightPickerView(
+                            onCreateRequested: { color in
+                                isPresented = false
+                                readerStore.save(.highlight(color))
+                            },
+                            onDeleteRequested: {
+                                isPresented = false
+                                readerStore.deleteHighlights()
+                            },
+                            existingHighlightColors: readerStore.selectionHighlightColors
+                        )
+                    }
+                    .position(x: localFrame.midX, y: localFrame.midY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
-            .position(x: buttonFrame.midX, y: buttonFrame.midY)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        }
     }
 }
 
