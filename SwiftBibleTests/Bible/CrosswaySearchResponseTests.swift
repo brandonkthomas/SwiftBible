@@ -7,7 +7,7 @@ import Foundation
 import Testing
 @testable import SwiftBible
 
-/// Search step 3a: GET /v3/passage/search/ response -> ScriptureSearchPage
+/// GET /v3/passage/search/ response -> ScriptureSearchPage
 ///
 /// Fixtures follow live responses (2026-11-21):
 /// - results come in Bible order (not ranked), one verse each, with the verse text in `content`

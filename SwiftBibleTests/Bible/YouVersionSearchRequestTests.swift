@@ -7,7 +7,7 @@ import Foundation
 import Testing
 @testable import SwiftBible
 
-/// Search step 2b: the GET /v1/search-verses request URL
+/// The GET /v1/search-verses request URL
 ///
 /// The app key goes in the X-YVP-App-Key header (same as the other YouVersion calls), never in
 /// the URL. Live call 2026-11-20: page 2 came back when page_token was passed with the same

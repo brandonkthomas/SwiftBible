@@ -7,7 +7,7 @@ import Foundation
 import Testing
 @testable import SwiftBible
 
-/// Search step 2: GET /v1/search-verses response -> ScriptureSearchPage
+/// GET /v1/search-verses response -> ScriptureSearchPage
 ///
 /// Fixtures match live responses (2026-11-20, bible_id 111): every reference was one verse
 /// ("PSA.23.1"; no ranges seen), user_intent can be null, and next_page_token is null on the
@@ -75,7 +75,7 @@ struct YouVersionSearchVersesResponseTests {
         ])
     }
 
-    // MARK: Step 2c: suggestions, corrections, intent
+    // MARK: Suggestions, corrections, intent
 
     /// did_you_mean becomes suggestions the UI can offer as "Did you mean ...?"
     @Test func didYouMeanBecomesSuggestions() throws {

@@ -7,7 +7,7 @@ import Foundation
 import Testing
 @testable import SwiftBible
 
-/// Search step 3b: the GET /v3/passage/search/ request, and search being ESV-only
+/// The GET /v3/passage/search/ request, and search being ESV-only
 ///
 /// The key goes in the Authorization header (same as passage requests), never in the URL.
 /// Live calls 2026-11-21: `page=2` with the same `q` and `page-size` returned the next results.

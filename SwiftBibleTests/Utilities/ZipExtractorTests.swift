@@ -11,7 +11,7 @@ import Testing
 
 struct ZipExtractorTests {
 
-    // MARK: Reading Numbers (Step 5a)
+    // MARK: Reading Numbers
 
     /// Zip stores numbers low byte first: bytes 0x34, 0x12 are the number 0x1234
     /// Offsets count from the start of the Data, even when it is a slice of a larger Data
@@ -43,7 +43,7 @@ struct ZipExtractorTests {
         }
     }
 
-    // MARK: Finding the File List (Step 5b)
+    // MARK: Finding the File List
 
     /// With no comment, the end record is the last 22 bytes (335 - 22 = byte 313).
     /// It says the zip has 3 entries and the file list starts at byte 143
@@ -81,7 +81,7 @@ struct ZipExtractorTests {
         }
     }
 
-    // MARK: Reading the File List (Step 5c)
+    // MARK: Reading the File List
 
     /// File names are UTF-8 bytes; offsets count from the start of the Data, slices too
     @Test func stringReadsUTF8Bytes() throws {
@@ -123,7 +123,7 @@ struct ZipExtractorTests {
         }
     }
 
-    // MARK: Safe Destination Paths (Step 5d)
+    // MARK: Safe Destination Paths
 
     /// The space matches the real target folder ("Application Support"); built the same way
     /// as `AppDirectories` folders (`directoryHint: .isDirectory`). Nothing is written to disk
@@ -158,7 +158,7 @@ struct ZipExtractorTests {
         }
     }
 
-    // MARK: Reading a File's Bytes (Step 5e-1)
+    // MARK: Reading a File's Bytes
 
     /// readme.txt's local header is at byte 0; its 11 stored bytes follow the header and name
     @Test func contentsOfStoredEntry() throws {
@@ -188,7 +188,7 @@ struct ZipExtractorTests {
         }
     }
 
-    // MARK: Decompressing (Step 5e-2)
+    // MARK: Decompressing
 
     /// Method 0 bytes come back as-is; method 8 (deflate) bytes are decompressed:
     /// Paul.txt's 10 stored bytes become "Paul " x 20 (100 bytes)
@@ -227,7 +227,7 @@ struct ZipExtractorTests {
         }
     }
 
-    // MARK: Extracting to Disk (Step 5e-3)
+    // MARK: Extracting to Disk
 
     /// Writes `zip` to <temp>/archive.zip, extracts it to <temp>/Listen Model/, runs `check`
     /// with both folders, then deletes <temp>. The extraction folder does not exist beforehand

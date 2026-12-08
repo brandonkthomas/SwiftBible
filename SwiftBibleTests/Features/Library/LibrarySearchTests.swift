@@ -7,7 +7,7 @@ import Foundation
 import Testing
 @testable import SwiftBible
 
-/// Search step 6: matching saved annotations against typed text, offline, without verse text
+/// Matching saved annotations against typed text, offline, without verse text
 ///
 /// Searched: note text, tags, passage label, translation. Not highlight color (learner, 2026-11-21).
 ///

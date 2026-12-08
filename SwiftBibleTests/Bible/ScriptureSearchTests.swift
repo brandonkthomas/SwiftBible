@@ -6,7 +6,7 @@
 import Testing
 @testable import SwiftBible
 
-/// Search step 1: shared result types, and the default for providers that can't search
+/// Shared result types, and the default for providers that can't search
 @MainActor
 struct ScriptureSearchTests {
 

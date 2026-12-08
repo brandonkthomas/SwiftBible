@@ -27,7 +27,7 @@ struct ListenTimelineTests {
         #expect(twoVerseTimeline().totalSampleCount == 72_000)
     }
 
-    /// Step 3b: each appended verse is remembered with the sample where its audio starts,
+    /// Each appended verse is remembered with the sample where its audio starts,
     /// which is the total before it was added (verse 1 at 0, verse 2 at 24,000)
     @Test func appendRemembersWhereEachSegmentStarts() {
         #expect(ListenTimeline().segmentStarts.isEmpty)
@@ -64,7 +64,7 @@ struct ListenTimelineTests {
 
     // MARK: Time Left
 
-    /// Step 4a: seconds of audio added but not yet played, at 24,000 samples per second
+    /// Seconds of audio added but not yet played, at 24,000 samples per second
     /// (72,000 total; 30,000 played leaves 42,000 samples, which is 1.75 s)
     @Test func unplayedSecondsCountsAudioNotYetPlayed() {
         let timeline = twoVerseTimeline()
@@ -73,7 +73,7 @@ struct ListenTimelineTests {
         #expect(timeline.unplayedSeconds(afterSample: 30_000) == 1.75)
     }
 
-    /// Step 4a: once the player reaches or passes the end, nothing is left (never negative)
+    /// Once the player reaches or passes the end, nothing is left (never negative)
     @Test func unplayedSecondsIsZeroAtOrPastEnd() {
         let timeline = twoVerseTimeline()
 
@@ -81,7 +81,7 @@ struct ListenTimelineTests {
         #expect(timeline.unplayedSeconds(afterSample: 80_000) == 0)
     }
 
-    /// Step 4b: before any audio exists, the estimate is the default 0.075 s per character
+    /// Before any audio exists, the estimate is the default 0.075 s per character
     @Test func secondsPerCharacterDefaultsBeforeAnyAudio() {
         let timeline = ListenTimeline()
 
@@ -89,7 +89,7 @@ struct ListenTimelineTests {
         #expect(timeline.secondsPerCharacter == 0.075)
     }
 
-    /// Step 4b: the estimate is all seconds made so far divided by all characters made so far
+    /// The estimate is all seconds made so far divided by all characters made so far
     /// (20 characters in 2 s is 0.1; adding 20 more in 4 s makes 40 in 6 s, which is 0.15)
     @Test func secondsPerCharacterIsMeasuredFromAppendedText() {
         let twentyCharacters = String(repeating: "a", count: 20)
@@ -106,21 +106,21 @@ struct ListenTimelineTests {
         #expect(timeline.secondsPerCharacter == 0.15)
     }
 
-    /// Step 4c: when every verse already has audio, time left is exactly the unplayed audio
+    /// When every verse already has audio, time left is exactly the unplayed audio
     @Test func secondsLeftIsExactWhenEverythingHasAudio() {
         let timeline = twoVerseTimeline()
 
         #expect(timeline.secondsLeft(afterSample: 30_000, unscheduledCharacterCount: 0, rate: 1) == 1.75)
     }
 
-    /// Step 4c: at double speed the same audio takes half as long
+    /// At double speed the same audio takes half as long
     @Test func doubleSpeedHalvesSecondsLeft() {
         let timeline = twoVerseTimeline()
 
         #expect(timeline.secondsLeft(afterSample: 30_000, unscheduledCharacterCount: 0, rate: 2) == 0.875)
     }
 
-    /// Step 4c: text without audio yet is estimated with `secondsPerCharacter`
+    /// Text without audio yet is estimated with `secondsPerCharacter`
     /// (2 s of audio + 30 characters x 0.1 s = 5 s; before any audio, 100 x 0.075 s = 7.5 s)
     @Test func secondsLeftEstimatesTextWithoutAudio() {
         var timeline = ListenTimeline()

@@ -64,7 +64,7 @@ struct SearchStoreTests {
         #expect(repository.searchQueries.isEmpty)
     }
 
-    // MARK: Step 5b: new searches, errors, blank queries, page details
+    // MARK: New searches, errors, blank queries, page details
 
     /// A new search starts from the first page, even when the previous search had more pages
     @Test func newSearchStartsFromFirstPage() async {
@@ -134,7 +134,7 @@ struct SearchStoreTests {
         #expect(store.bibleIntent == .topical)
     }
 
-    // MARK: Step 5c: more pages, stale searches
+    // MARK: More pages, stale searches
 
     private let secondResult = ScriptureSearchResult(translationID: 111, bookCode: "JHN", chapter: 10,
                                                      verseRange: 11...11, snippet: nil)
@@ -236,7 +236,7 @@ struct SearchStoreTests {
         #expect(store.bibleResults.isEmpty)
     }
 
-    // MARK: Step 5d: verse text for results without a snippet
+    // MARK: Verse text for results without a snippet
 
     /// The fake repository's only chapter with text: translation 1234, Genesis 1
     private let genesisResult = ScriptureSearchResult(translationID: 1234, bookCode: "GEN", chapter: 1,
@@ -306,7 +306,7 @@ struct SearchStoreTests {
         #expect(store.referenceLabel(for: unknown) == "XYZ 2:5")
     }
 
-    // MARK: Step 7: saved annotations, filtered as you type
+    // MARK: Saved annotations, filtered as you type
 
     /// Matching annotations show newest first; others are left out
     @Test func annotationResultsMatchQueryNewestFirst() throws {
