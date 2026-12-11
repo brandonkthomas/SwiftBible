@@ -2,7 +2,7 @@
 //  URLSessionModelDownloaderTests.swift
 //  SwiftBibleTests
 //
-//  Created by Claude on 2026-12-06.
+//  Created by Brandon Thomas on 2026-12-06.
 //
 
 import Foundation

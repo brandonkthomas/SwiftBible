@@ -1,0 +1,47 @@
+//
+//  FakeListenAudioOutput.swift
+//  SwiftBibleTests
+//
+//  Created by Brandon Thomas on 2026-12-09.
+//
+
+@testable import SwiftBible
+
+/// Stands in for `ListenAudioOutput` in `ListenStore` tests (steps 10-15); no audio hardware.
+/// Records what was scheduled; tests move `playedSampleTime` by hand to simulate playback
+@MainActor
+final class FakeListenAudioOutput: ListenAudioOutputting {
+    var rate: Float = 1
+    var playedSampleTime = 0
+
+    private(set) var isStarted = false
+    private(set) var isPaused = false
+
+    /// Sample count of each `schedule(_:)` call since the last `start()`, in order
+    private(set) var scheduledSampleCounts: [Int] = []
+
+    func start() throws {
+        isStarted = true
+        isPaused = false
+    }
+
+    func schedule(_ samples: [Float]) {
+        scheduledSampleCounts.append(samples.count)
+    }
+
+    func pause() {
+        isPaused = true
+    }
+
+    func resume() throws {
+        isPaused = false
+    }
+
+    /// Like the real output: scheduled audio is dropped and the played position goes back to 0
+    func stop() {
+        isStarted = false
+        isPaused = false
+        scheduledSampleCounts = []
+        playedSampleTime = 0
+    }
+}
