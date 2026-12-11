@@ -24,6 +24,8 @@ struct SettingsAboutView: View {
     /// Background passage starts invisible, then fades in
     @State private var backgroundOpacity: CGFloat = 0
 
+    @State private var configuration: FoilConfiguration = .card
+
     // MARK: Properties (Static, Private)
 
     private static let createdVerbs = ["Created", "Handcrafted", "Built", "Constructed",
@@ -81,7 +83,12 @@ struct SettingsAboutView: View {
     var body: some View {
         ZStack {
             backgroundPassage
-            branding
+
+            FoilCard(configuration: configuration) {
+                branding
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 24)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemGroupedBackground))
