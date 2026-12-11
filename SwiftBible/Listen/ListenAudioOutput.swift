@@ -12,13 +12,39 @@ import OSLog
 /// Audio graph via AVAudioEngine (+ connected nodes)
 ///
 /// playerNode (plays queued buffers) -> unitTimePitch (speed, pitch kept) -> mainMixerNode (speaker)
-final class ListenAudioOutput {
+final class ListenAudioOutput: ListenAudioOutputting {
 
     // MARK: Properties
 
     /// Phonon's audio: mono Float32 at 24,000 samples per second
     static let format = AVAudioFormat(standardFormatWithSampleRate: Double(ListenTimeline.sampleRate),
                                       channels: 1)!
+
+    /// What rates of speed can we set the speech to?
+    static let rateRange: ClosedRange<Float> = 0.5...2
+
+    /// What rate of speed are we currently speaking at?
+    var rate: Float {
+        get {
+            unitTimePitch.rate
+        } set {
+            let clampedRate = min(max(newValue, Self.rateRange.lowerBound), Self.rateRange.upperBound)
+            unitTimePitch.rate = clampedRate
+        }
+    }
+
+    /// If engine is playing/configured, what is its live position?
+    /// Otherwise, what is the paused position?
+    var playedSampleTime: Int {
+        get {
+            if let engineTime = playerNode.lastRenderTime,
+               let playerTime = playerNode.playerTime(forNodeTime: engineTime) {
+                return Int(playerTime.sampleTime)
+            } else {
+                return pausedSampleTime
+            }
+        }
+    }
 
     // MARK: Properties (Private)
 
@@ -30,6 +56,9 @@ final class ListenAudioOutput {
 
     /// Changes playback speed without changing pitch (`rate` used in step 9d)
     private let unitTimePitch = AVAudioUnitTimePitch()
+
+    /// Keep track of last state upon pause
+    private var pausedSampleTime: Int = 0
 
     /// logger
     private static let logger = Logger(subsystem: "SwiftBible", category: "ListenAudioOutput")
@@ -80,8 +109,7 @@ final class ListenAudioOutput {
         try AVAudioSession.sharedInstance().setCategory(.playback,
                                                         mode: .spokenAudio)
         try AVAudioSession.sharedInstance().setActive(true)
-        try engine.start()
-        playerNode.play()
+        try self.startAudio()
     }
 
     /// Stop playback
@@ -89,21 +117,43 @@ final class ListenAudioOutput {
         // free up engine before trying to stop it
         playerNode.stop()
         engine.stop()
+        self.tryReleaseAudio()
+
+        // reset current state
+        self.pausedSampleTime = 0
+    }
+
+    /// Pause playback at current position
+    func pause() {
+        // save current state
+        self.pausedSampleTime = self.playedSampleTime
+
+        // free up engine before trying to pause it
+        playerNode.pause()
+        engine.pause()
+        self.tryReleaseAudio()
+    }
+
+    /// Resume playback from last paused position
+    func resume() throws {
+        // re-claim audio
+        try AVAudioSession.sharedInstance().setActive(true)
+        try self.startAudio()
+    }
+
+    // MARK: Functions (Private)
+
+    private func startAudio() throws {
+        try engine.start()
+        playerNode.play()
+    }
+
+    private func tryReleaseAudio() {
         do {
             try AVAudioSession.sharedInstance().setActive(false,
                                                           options: .notifyOthersOnDeactivation)
         } catch {
             Self.logger.error("Failed to deactivate shared AVAudioSession: \(error.localizedDescription)")
         }
-    }
-
-    /// Pause playback at current position
-    func pause() {
-        playerNode.pause()
-    }
-
-    /// Resume playback from last paused position
-    func resume() throws {
-        playerNode.play()
     }
 }

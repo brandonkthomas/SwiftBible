@@ -40,4 +40,44 @@ struct ListenAudioOutputTests {
     @Test func emptySamplesGiveNoBuffer() {
         #expect(ListenAudioOutput.buffer(from: []) == nil)
     }
+
+    // MARK: Step 9d-2
+
+    /// The speed slider's range (step 17): half speed to double speed
+    @Test func rateRange() {
+        #expect(ListenAudioOutput.rateRange == 0.5...2.0)
+    }
+
+    /// Starts at normal speed; values inside the range are kept, values outside are pulled to the
+    /// nearest end. Only builds the graph, so no audio hardware is needed
+    @Test func rateIsClamped() {
+        let output = ListenAudioOutput()
+        #expect(output.rate == 1)
+
+        output.rate = 1.5
+        #expect(output.rate == 1.5)
+
+        output.rate = 3
+        #expect(output.rate == 2)
+
+        output.rate = 0.1
+        #expect(output.rate == 0.5)
+    }
+
+    // MARK: Step 9d-3
+
+    /// Nothing has played yet: the engine isn't running, so there is no render time to read
+    @Test func playedSampleTimeStartsAtZero() {
+        #expect(ListenAudioOutput().playedSampleTime == 0)
+    }
+
+    /// `ListenStore` (steps 10-15) holds the real output as `any ListenAudioOutputting`
+    @Test func conformsToListenAudioOutputting() {
+        let output: any ListenAudioOutputting = ListenAudioOutput()
+
+        output.rate = 1.5
+
+        #expect(output.rate == 1.5)
+        #expect(output.playedSampleTime == 0)
+    }
 }
