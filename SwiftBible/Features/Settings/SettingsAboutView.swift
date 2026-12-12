@@ -151,7 +151,7 @@ struct SettingsAboutView: View {
                 if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
                    let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String {
                     Text("v\(version) (\(build))")
-                        .font(.system(.callout, design: .serif))
+                        .font(.system(.subheadline, design: .serif))
                 }
             }
         }
