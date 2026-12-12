@@ -24,7 +24,7 @@ struct SettingsAboutView: View {
     /// Background passage starts invisible, then fades in
     @State private var backgroundOpacity: CGFloat = 0
 
-    @State private var configuration: FoilConfiguration = .card
+    @State private var configuration: FoilConfiguration = .businessCard
 
     // MARK: Properties (Static, Private)
 
@@ -110,7 +110,7 @@ struct SettingsAboutView: View {
                 Text("\(createdVerb) by Brandon Thomas")
                 Text("Christ is King  ✝\u{FE0E}")
             }
-            .font(.system(.callout, weight: .regular))
+            .font(.system(.callout, design: .serif, weight: .regular))
         }
 //        .shadow(color: Color(.tertiarySystemBackground), radius: 25)
     }
@@ -151,7 +151,7 @@ struct SettingsAboutView: View {
                 if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
                    let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String {
                     Text("v\(version) (\(build))")
-                        .font(.callout)
+                        .font(.system(.callout, design: .serif))
                 }
             }
         }

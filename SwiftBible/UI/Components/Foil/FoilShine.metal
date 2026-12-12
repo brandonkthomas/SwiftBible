@@ -16,6 +16,11 @@ static float3 spectrum(float t) {
     return 0.5 + 0.5 * cos(6.28318 * (t + float3(0.0, 0.33, 0.67)));
 }
 
+/// Mixes a color toward its own luminance; amount 0 is gray, 1 is unchanged
+static float3 desaturate(float3 c, float amount) {
+    return mix(float3(dot(c, float3(0.2126, 0.7152, 0.0722))), c, amount);
+}
+
 /// Pseudo-random 0...1 per grid cell
 static float hash21(float2 p) {
     return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);
@@ -32,10 +37,12 @@ static float hash21(float2 p) {
 /// - amount: overall strength; 0 returns the source unchanged
 /// - bandDensity: rainbow rings across the card
 /// - sparkle: glitter strength
+/// - saturation: 0 is silver foil, 1 is full rainbow
 /// - glare: white highlight under the touch
 [[ stitchable ]] half4 foilShine(float2 position, half4 color,
                                  float2 size, float2 tilt, float amount,
-                                 float bandDensity, float sparkle, float glare) {
+                                 float bandDensity, float sparkle, float glare,
+                                 float saturation) {
     if (color.a == 0 || amount <= 0) {
         return color;
     }
@@ -54,7 +61,8 @@ static float hash21(float2 p) {
     // the light .. so bands curve instead of creating bullseye
     float diagonal = dot(p, float2(0.8, 0.6));
     float hue = diagonal * bandDensity * 0.5 + d * 0.35 + dot(tilt, float2(0.25, 0.15));
-    float3 rainbow = spectrum(hue);
+    // Pull the rainbow toward its own brightness so the stripes stay but read as silver
+    float3 rainbow = desaturate(spectrum(hue), saturation);
 
     // Brighter stripes inside rainbow give it a banded foil texture
     float stripes = 0.5 + 0.5 * cos(6.28318 * (diagonal * bandDensity + d * 0.5 - dot(tilt, float2(0.5, 0.5))));
@@ -85,7 +93,7 @@ static float hash21(float2 p) {
     float3 result = mix(rgb, foil, saturate(mask * amount));
 
     // Glitter is tinted so it reads on white; highlight is additive
-    float3 glitterColor = mix(float3(1.0), spectrum(seed), 0.5);
+    float3 glitterColor = mix(float3(1.0), desaturate(spectrum(seed), saturation), 0.5);
     result = mix(result, glitterColor, saturate(glitter * amount * 2.0));
     result += highlight * saturate(amount);
 

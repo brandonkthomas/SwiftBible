@@ -8,7 +8,7 @@
 import SwiftUI
 
 /// Wraps any content in a card that tilts toward the touch point and shows a
-/// holographic shine while pressed
+/// foil shine while pressed
 struct FoilCard<Content: View>: View {
 
     // MARK: Properties
@@ -54,7 +54,7 @@ struct FoilCard<Content: View>: View {
 
     var body: some View {
         content
-            .background(Color(.secondarySystemGroupedBackground), in: shape)
+            .background { cardStock }
 //            .glassEffect(.regular, in: .rect(cornerRadius: configuration.cornerRadius))
             .overlay {
                 if configuration.borderWidth > 0 {
@@ -82,6 +82,20 @@ struct FoilCard<Content: View>: View {
             .gesture(dragGesture)
             .offset(touch?.follow ?? .zero)
             .sensoryFeedback(.impact(weight: .light), trigger: isPressed) { _, pressed in pressed }
+    }
+
+    /// Card fill (optionally textured paper) w/ optional certificate frame on top
+    private var cardStock: some View {
+        ZStack {
+            shape
+                .fill(configuration.paperColor ?? Color(.secondarySystemGroupedBackground))
+                .colorEffect(ShaderLibrary.paperGrain(.float(configuration.paperGrain)),
+                             isEnabled: configuration.paperGrain > 0)
+
+            if configuration.certificateFrame {
+                CertificateFrame(ink: configuration.frameInk)
+            }
+        }
     }
 
     // MARK: Gesture
@@ -182,7 +196,8 @@ private struct FoilShineEffect: ViewModifier {
                                                     .float(amount),
                                                     .float(configuration.bandDensity),
                                                     .float(configuration.sparkle),
-                                                    .float(configuration.glare)),
+                                                    .float(configuration.glare),
+                                                    .float(configuration.saturation)),
                             isEnabled: amount > 0.001)
     }
 }
