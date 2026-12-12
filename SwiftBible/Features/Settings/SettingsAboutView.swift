@@ -112,7 +112,7 @@ struct SettingsAboutView: View {
             }
             .font(.system(.callout, weight: .regular))
         }
-        .shadow(color: Color(.tertiarySystemBackground), radius: 25)
+//        .shadow(color: Color(.tertiarySystemBackground), radius: 25)
     }
 
     /// Decorative Lorem Ipsum passage drawn with the reader's text pipeline,
