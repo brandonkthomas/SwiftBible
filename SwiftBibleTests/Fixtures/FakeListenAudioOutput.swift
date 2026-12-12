@@ -20,6 +20,10 @@ final class FakeListenAudioOutput: ListenAudioOutputting {
     /// Sample count of each `schedule(_:)` call since the last `start()`, in order
     private(set) var scheduledSampleCounts: [Int] = []
 
+    /// Called after each `schedule(_:)` is recorded, with the number of calls so far; lets a test
+    /// act at an exact point during synthesis
+    var onSchedule: ((Int) -> Void)?
+
     func start() throws {
         isStarted = true
         isPaused = false
@@ -27,6 +31,7 @@ final class FakeListenAudioOutput: ListenAudioOutputting {
 
     func schedule(_ samples: [Float]) {
         scheduledSampleCounts.append(samples.count)
+        onSchedule?(scheduledSampleCounts.count)
     }
 
     func pause() {
