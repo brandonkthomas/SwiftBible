@@ -40,7 +40,7 @@ struct FoilConfiguration {
     var bandDensity: Double = 3
 
     /// Glitter dots that flash at specific tilt angles
-    var sparkle: Double = 0.4
+    var sparkle: Double = 0.6
 
     /// White highlight under the touch
     var glare: Double = 0.15
