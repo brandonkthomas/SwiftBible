@@ -431,4 +431,50 @@ struct ListenStoreTests {
         try await waitUntil { store.currentVerse == 1 }
         store.stop()
     }
+
+    // MARK: Step 13b
+
+    /// The chosen voice is set on the engine before the first segment is spoken
+    @Test func voiceIsSetBeforeSpeaking() async {
+        let engine = FakeSpeechEngine()
+        let store = ListenStore(engine: engine, output: FakeListenAudioOutput())
+
+        store.setVoice(.heath)
+        store.play(segments: [title, verse1])
+        await store.playbackTask?.value
+
+        #expect(engine.spokenVoices == [.heath, .heath])
+    }
+
+    /// A different voice while playing stops playback (the next play uses the new voice);
+    /// choosing the voice already in use changes nothing
+    @Test func changingVoiceWhilePlayingStops() async {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        store.setVoice(.heath)
+        store.play(segments: [title, verse1])
+        await store.playbackTask?.value
+
+        store.setVoice(.heath)
+        #expect(store.state == .playing)
+
+        store.setVoice(.paul)
+        #expect(store.state == .idle)
+        #expect(!output.isStarted)
+    }
+
+    /// Rate changes apply to the audio immediately, without restarting, and time left follows
+    @Test func rateChangesLive() async throws {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        store.play(segments: [title, verse1])
+        await store.playbackTask?.value
+
+        store.setRate(1.5)
+        store.updatePosition()
+
+        #expect(output.rate == 1.5)
+        #expect(store.state == .playing)
+        #expect(try #require(store.secondsLeft) == 6_600.0 / 24_000 / 1.5)
+    }
 }

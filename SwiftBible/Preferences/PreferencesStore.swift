@@ -34,6 +34,27 @@ final class PreferencesStore {
         }
     }
 
+    /// Listen Mode enabled/disabled
+    var showListenMode: Bool = true {
+        didSet {
+            userDefaults.set(showListenMode, forKey: Self.showListenModeKey)
+        }
+    }
+
+    /// Last used Listen Mode voice
+    var listenVoice: ListenVoice = .default {
+        didSet {
+            userDefaults.set(listenVoice.rawValue, forKey: Self.listenVoiceKey)
+        }
+    }
+
+    /// Last used Listen playback rate
+    var listenRate: Float = 1 {
+        didSet {
+            userDefaults.set(listenRate, forKey: Self.listenRateKey)
+        }
+    }
+
     /// Configured reader theme
     var readerTheme: ReaderTheme = .default {
         didSet {
@@ -153,6 +174,15 @@ final class PreferencesStore {
     /// Stable UserDefaults key for ReaderPosition storage
     private static let readerPositionKey = "net.brandonthomas.SwiftBible.readerPosition"
 
+    /// Stable UserDefaults key for showListenMode storage
+    private static let showListenModeKey = "net.brandonthomas.SwiftBible.showListenMode"
+
+    /// Stable UserDefaults key for listenVoice storage
+    private static let listenVoiceKey = "net.brandonthomas.SwiftBible.listenVoice"
+
+    /// Stable UserDefaults key for listenRate storage
+    private static let listenRateKey = "net.brandonthomas.SwiftBible.listenRate"
+
     /// Stable UserDefaults key for ReaderTheme storage
     private static let readerThemeKey = "net.brandonthomas.SwiftBible.readerTheme"
 
@@ -189,6 +219,25 @@ final class PreferencesStore {
         if let savedPositionData = userDefaults.data(forKey: Self.readerPositionKey),
            let savedPosition = try? JSONDecoder().decode(ReaderPosition.self, from: savedPositionData) {
             self.readerPosition = savedPosition
+        }
+
+        // Show Listen Mode
+        // Do not use userDefaults.bool(); this defaults to false when missing
+        let showListenMode = userDefaults.object(forKey: Self.showListenModeKey) as? Bool
+        self.showListenMode = showListenMode ?? true
+
+        // Listen Voice
+        if let listenVoiceString = userDefaults.string(forKey: Self.listenVoiceKey),
+           let listenVoice = ListenVoice(rawValue: listenVoiceString) {
+            self.listenVoice = listenVoice
+        }
+
+        // Listen speech rate
+        if let listenRate = userDefaults.object(forKey: Self.listenRateKey) as? Float {
+            let clampedRate = min(
+                max(listenRate, ListenAudioOutput.rateRange.lowerBound),
+                ListenAudioOutput.rateRange.upperBound)
+            self.listenRate = clampedRate
         }
 
         // Theme preset

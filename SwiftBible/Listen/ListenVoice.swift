@@ -13,6 +13,9 @@ nonisolated enum ListenVoice: String, CaseIterable, Identifiable {
     case sophie = "Sophie"
     case heath = "Heath"
 
+    /// Built-in default preset
+    static let `default`: ListenVoice = .martha
+
     // MARK: Properties (Computed)
 
     var id: Self { self }

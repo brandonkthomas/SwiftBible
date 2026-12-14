@@ -50,6 +50,9 @@ final class ListenStore {
     /// How many segments do we have?
     private var segments: [ListenSegment] = []
 
+    /// Which voice does the next play use?
+    private(set) var voice: ListenVoice?
+
     private static let logger = Logger(subsystem: "SwiftBible", category: "ListenStore")
 
     // MARK: Init
@@ -95,6 +98,12 @@ final class ListenStore {
             // create + store playback task
             self.playbackTask = Task<Void, Never> {
                 do {
+                    // change preferred voice if necessary before segment loop
+                    if let preferredVoice = self.voice,
+                       preferredVoice != engine.voice {
+                        try await engine.setVoice(preferredVoice)
+                    }
+
                     // loop over each segment (verses)
                     for segment in segments {
                         // ensure that we haven't been cancelled
@@ -196,5 +205,22 @@ final class ListenStore {
             self.stop()
             self.state = .finished
         }
+    }
+
+    /// Change the preferred ListenVoice
+    func setVoice(_ voice: ListenVoice) {
+        // do nothing if we requested the same voice again
+        if voice == self.voice { return }
+
+        // otherwise, set the preferred new voice & stop playing if currently playing
+        self.voice = voice
+        if state == .playing || state == .paused {
+            self.stop()
+        }
+    }
+
+    /// Change the preferred speaking rate
+    func setRate(_ rate: Float) {
+        output.rate = rate
     }
 }
