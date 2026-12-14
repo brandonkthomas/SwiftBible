@@ -17,6 +17,8 @@ struct ListenStoreTests {
     private let title = ListenSegment(verseRange: nil, text: "The Creation")
     private let verse1 = ListenSegment(verseRange: RenderedVerseRange(startVerse: 1),
                                        text: "In the beginning God created the heaven and the earth.")
+    private let verse2 = ListenSegment(verseRange: RenderedVerseRange(startVerse: 2),
+                                       text: "And the earth was without form, and void.")
 
     // MARK: Step 10a
 
@@ -230,7 +232,7 @@ struct ListenStoreTests {
         try await Task.sleep(for: .milliseconds(50))
         #expect(engine.spokenTexts.count == 1)
 
-        output.playedSampleTime = 24_000
+        output.playedSampleCount = 24_000
         await store.playbackTask?.value
 
         #expect(engine.spokenTexts.count == 2)
@@ -250,5 +252,183 @@ struct ListenStoreTests {
 
         #expect(engine.spokenTexts.count == 1)
         #expect(store.timeline.segmentStarts.isEmpty)
+    }
+
+    // MARK: Step 12a
+
+    /// Title is samples 0-1,199 (no verse), verse 1 is 1,200-6,599, verse 2 starts at 6,600.
+    /// The test moves the fake's played position by hand, then asks the store to read it
+    @Test func currentVerseFollowsPlayedPosition() async {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        store.play(segments: [title, verse1, verse2])
+        await store.playbackTask?.value
+
+        store.updatePosition()
+        #expect(store.currentVerse == nil)
+
+        output.playedSampleCount = 1_200
+        store.updatePosition()
+        #expect(store.currentVerse == 1)
+
+        output.playedSampleCount = 6_599
+        store.updatePosition()
+        #expect(store.currentVerse == 1)
+
+        output.playedSampleCount = 6_600
+        store.updatePosition()
+        #expect(store.currentVerse == 2)
+    }
+
+    /// Nothing is being read after stop, so no verse is outlined
+    @Test func stopClearsCurrentVerse() async {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        store.play(segments: [title, verse1])
+        await store.playbackTask?.value
+        output.playedSampleCount = 1_200
+        store.updatePosition()
+
+        store.stop()
+
+        #expect(store.currentVerse == nil)
+    }
+
+    // MARK: Step 12b
+
+    /// Everything is synthesized: time left is the unplayed audio, divided by the rate.
+    /// Title + Genesis 1:1 is 6,600 samples (0.275 s at 24,000 per second)
+    @Test func secondsLeftCountsUnplayedAudio() async throws {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        store.play(segments: [title, verse1])
+        await store.playbackTask?.value
+
+        store.updatePosition()
+        #expect(try #require(store.secondsLeft) == 6_600.0 / 24_000)
+
+        output.playedSampleCount = 1_200
+        store.updatePosition()
+        #expect(try #require(store.secondsLeft) == 5_400.0 / 24_000)
+
+        output.rate = 2
+        store.updatePosition()
+        #expect(try #require(store.secondsLeft) == 5_400.0 / 24_000 / 2)
+    }
+
+    /// Synthesis is waiting at the look-ahead limit, so Genesis 1:1 has no audio yet. Its 54
+    /// characters are estimated at the rate measured so far: 30 s for 7,200 characters.
+    /// After stop there is nothing left to time
+    @Test(.timeLimit(.minutes(1))) func secondsLeftEstimatesUnsynthesizedText() async throws {
+        let store = ListenStore(engine: FakeSpeechEngine(), output: FakeListenAudioOutput(),
+                                pollInterval: .milliseconds(5))
+        store.play(segments: [longVerse, verse1])
+        try await waitUntil { store.timeline.totalSampleCount == 720_000 }
+
+        store.updatePosition()
+        let secondsLeft = try #require(store.secondsLeft)
+        #expect(abs(secondsLeft - (30 + 54 * (30.0 / 7_200))) < 0.000_001)
+
+        store.stop()
+        #expect(store.secondsLeft == nil)
+    }
+
+    // MARK: Step 12c
+
+    /// Every segment is synthesized; once the last sample (6,599) has played, playback is finished
+    /// and the output is stopped, which releases the audio session for other apps
+    @Test func finishesAfterLastSampleIsPlayed() async {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        store.play(segments: [title, verse1])
+        await store.playbackTask?.value
+
+        output.playedSampleCount = 6_599
+        store.updatePosition()
+        #expect(store.state == .playing)
+
+        output.playedSampleCount = 6_600
+        store.updatePosition()
+        #expect(store.state == .finished)
+        #expect(!output.isStarted)
+        #expect(store.currentVerse == nil)
+    }
+
+    /// All scheduled audio has played, but Genesis 1:1 is still waiting to be synthesized:
+    /// that is a gap, not the end
+    @Test(.timeLimit(.minutes(1))) func notFinishedWhileSegmentsRemain() async throws {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(engine: FakeSpeechEngine(), output: output,
+                                pollInterval: .milliseconds(5))
+        store.play(segments: [longVerse, verse1])
+        try await waitUntil { store.timeline.totalSampleCount == 720_000 }
+
+        output.playedSampleCount = 720_000
+        store.updatePosition()
+
+        #expect(store.state == .playing)
+        store.stop()
+    }
+
+    // MARK: Step 12d
+
+    /// Nobody calls `updatePosition()` here: the store's own polling task picks up the new
+    /// played position
+    @Test(.timeLimit(.minutes(1))) func positionUpdatesOnItsOwn() async throws {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(engine: FakeSpeechEngine(), output: output,
+                                pollInterval: .milliseconds(5))
+        store.play(segments: [title, verse1])
+        await store.playbackTask?.value
+
+        output.playedSampleCount = 1_200
+
+        try await waitUntil { store.currentVerse == 1 }
+        store.stop()
+    }
+
+    /// Playing past the last sample finishes playback, and the polling task ends with it
+    @Test(.timeLimit(.minutes(1))) func pollingEndsWhenFinished() async throws {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(engine: FakeSpeechEngine(), output: output,
+                                pollInterval: .milliseconds(5))
+        store.play(segments: [title, verse1])
+        await store.playbackTask?.value
+
+        output.playedSampleCount = 6_600
+        await store.positionTask?.value
+
+        #expect(store.state == .finished)
+    }
+
+    /// Stop ends the polling task (the time limit fails the test if it never ends)
+    @Test(.timeLimit(.minutes(1))) func stopEndsPolling() async {
+        let store = ListenStore(engine: FakeSpeechEngine(), output: FakeListenAudioOutput(),
+                                pollInterval: .milliseconds(5))
+        store.play(segments: [title, verse1])
+        let positionTask = store.positionTask
+
+        store.stop()
+        await positionTask?.value
+
+        #expect(positionTask != nil)
+        #expect(store.state == .idle)
+    }
+
+    /// Pausing must not end polling: after resume, the verse still follows playback
+    @Test(.timeLimit(.minutes(1))) func pollingContinuesAfterPauseAndResume() async throws {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(engine: FakeSpeechEngine(), output: output,
+                                pollInterval: .milliseconds(5))
+        store.play(segments: [title, verse1])
+        await store.playbackTask?.value
+
+        store.pause()
+        try await Task.sleep(for: .milliseconds(20))
+        store.resume()
+        output.playedSampleCount = 1_200
+
+        try await waitUntil { store.currentVerse == 1 }
+        store.stop()
     }
 }

@@ -13,6 +13,9 @@ nonisolated struct ListenTimeline {
     /// Constant Phonon TTS samplerate
     static let sampleRate: Int = 24_000
 
+    /// Only allow 30 future seconds to be buffered at any given time
+    static let lookAheadSampleCount = 30 * Self.sampleRate
+
     /// Estimate for how long the model takes to read one character aloud;
     /// used while we're mid-generation to estimate time for entire passage before we finish
     /// generating and know the actual length

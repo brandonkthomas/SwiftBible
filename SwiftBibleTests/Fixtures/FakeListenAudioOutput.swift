@@ -8,11 +8,11 @@
 @testable import SwiftBible
 
 /// Stands in for `ListenAudioOutput` in `ListenStore` tests (steps 10-15); no audio hardware.
-/// Records what was scheduled; tests move `playedSampleTime` by hand to simulate playback
+/// Records what was scheduled; tests move `playedSampleCount` by hand to simulate playback
 @MainActor
 final class FakeListenAudioOutput: ListenAudioOutputting {
     var rate: Float = 1
-    var playedSampleTime = 0
+    var playedSampleCount = 0
 
     private(set) var isStarted = false
     private(set) var isPaused = false
@@ -47,6 +47,6 @@ final class FakeListenAudioOutput: ListenAudioOutputting {
         isStarted = false
         isPaused = false
         scheduledSampleCounts = []
-        playedSampleTime = 0
+        playedSampleCount = 0
     }
 }

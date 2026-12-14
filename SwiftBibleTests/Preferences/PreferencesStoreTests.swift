@@ -638,6 +638,9 @@ struct PreferencesStoreTests {
         let store = PreferencesStore(userDefaults: userDefaults, ubiquitousStore: ubiquitousStore)
         store.readerPosition = testPosition()
         store.syncAnnotationsToICloud = false
+        store.showListenMode = false
+        store.listenVoice = .paul
+        store.listenRate = 1.5
 
         #expect(ubiquitousStore.values.isEmpty)
     }
@@ -977,6 +980,53 @@ struct PreferencesStoreTests {
         let store = PreferencesStore(userDefaults: userDefaults)
 
         #expect(store.defaultSearchScope == .all)
+    }
+
+    // MARK: Listen Mode (step 13a)
+
+    /// Fresh install: Listen Mode shown, Martha, normal speed
+    @Test func listenDefaults() throws {
+        let suiteName = UUID().uuidString
+        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
+        let userDefaults = try #require(UserDefaults(suiteName: suiteName))
+
+        let store = PreferencesStore(userDefaults: userDefaults)
+
+        #expect(store.showListenMode)
+        #expect(store.listenVoice == .martha)
+        #expect(store.listenRate == 1)
+    }
+
+    /// All three survive a relaunch (a second store on the same defaults)
+    @Test func listenSettingsAreSavedAndReloaded() throws {
+        let suiteName = UUID().uuidString
+        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
+        let userDefaults = try #require(UserDefaults(suiteName: suiteName))
+
+        let firstStore = PreferencesStore(userDefaults: userDefaults)
+        firstStore.showListenMode = false
+        firstStore.listenVoice = .heath
+        firstStore.listenRate = 1.25
+
+        let secondStore = PreferencesStore(userDefaults: userDefaults)
+        #expect(!secondStore.showListenMode)
+        #expect(secondStore.listenVoice == .heath)
+        #expect(secondStore.listenRate == 1.25)
+    }
+
+    /// A voice this version doesn't bundle falls back to Martha; a saved rate outside
+    /// `ListenAudioOutput.rateRange` is pulled to the nearest end
+    @Test func invalidListenSettingsFallBack() throws {
+        let suiteName = UUID().uuidString
+        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
+        let userDefaults = try #require(UserDefaults(suiteName: suiteName))
+        userDefaults.set("Gabriel", forKey: "net.brandonthomas.SwiftBible.listenVoice")
+        userDefaults.set(Float(3), forKey: "net.brandonthomas.SwiftBible.listenRate")
+
+        let store = PreferencesStore(userDefaults: userDefaults)
+
+        #expect(store.listenVoice == .martha)
+        #expect(store.listenRate == 2)
     }
 
     // MARK: Private Helpers

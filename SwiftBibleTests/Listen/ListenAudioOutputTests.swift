@@ -67,8 +67,8 @@ struct ListenAudioOutputTests {
     // MARK: Step 9d-3
 
     /// Nothing has played yet: the engine isn't running, so there is no render time to read
-    @Test func playedSampleTimeStartsAtZero() {
-        #expect(ListenAudioOutput().playedSampleTime == 0)
+    @Test func playedSampleCountStartsAtZero() {
+        #expect(ListenAudioOutput().playedSampleCount == 0)
     }
 
     /// `ListenStore` (steps 10-15) holds the real output as `any ListenAudioOutputting`
@@ -78,6 +78,6 @@ struct ListenAudioOutputTests {
         output.rate = 1.5
 
         #expect(output.rate == 1.5)
-        #expect(output.playedSampleTime == 0)
+        #expect(output.playedSampleCount == 0)
     }
 }

@@ -35,7 +35,7 @@ final class ListenAudioOutput: ListenAudioOutputting {
 
     /// If engine is playing/configured, what is its live position?
     /// Otherwise, what is the paused position?
-    var playedSampleTime: Int {
+    var playedSampleCount: Int {
         get {
             if let engineTime = playerNode.lastRenderTime,
                let playerTime = playerNode.playerTime(forNodeTime: engineTime) {
@@ -126,7 +126,7 @@ final class ListenAudioOutput: ListenAudioOutputting {
     /// Pause playback at current position
     func pause() {
         // save current state
-        self.pausedSampleTime = self.playedSampleTime
+        self.pausedSampleTime = self.playedSampleCount
 
         // free up engine before trying to pause it
         playerNode.pause()

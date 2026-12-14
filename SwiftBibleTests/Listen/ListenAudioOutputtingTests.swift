@@ -37,10 +37,10 @@ struct ListenAudioOutputtingTests {
         let output: any ListenAudioOutputting = fake
 
         output.rate = 1.5
-        fake.playedSampleTime = 48_000
+        fake.playedSampleCount = 48_000
 
         #expect(fake.rate == 1.5)
-        #expect(output.playedSampleTime == 48_000)
+        #expect(output.playedSampleCount == 48_000)
     }
 
     /// Pause keeps the played position (the verse outline stays put); stop resets it
@@ -48,14 +48,14 @@ struct ListenAudioOutputtingTests {
         let fake = FakeListenAudioOutput()
         let output: any ListenAudioOutputting = fake
         try output.start()
-        fake.playedSampleTime = 24_000
+        fake.playedSampleCount = 24_000
 
         output.pause()
-        #expect(output.playedSampleTime == 24_000)
+        #expect(output.playedSampleCount == 24_000)
 
         try output.resume()
         output.stop()
-        #expect(output.playedSampleTime == 0)
+        #expect(output.playedSampleCount == 0)
         #expect(!fake.isStarted)
     }
 }

@@ -13,7 +13,7 @@ protocol ListenAudioOutputting: AnyObject {
     var rate: Float { get set }
 
     /// How many source samples have played?
-    var playedSampleTime: Int { get }
+    var playedSampleCount: Int { get }
 
     /// Begin playing
     func start() throws
