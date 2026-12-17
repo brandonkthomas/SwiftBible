@@ -5,6 +5,7 @@
 //  Created by Brandon Thomas on 2026-12-11.
 //
 
+import Foundation
 import Testing
 @testable import SwiftBible
 
@@ -24,7 +25,8 @@ struct ListenStoreTests {
 
     /// Nothing plays until `play(segments:)` is called
     @Test func startsIdle() {
-        let store = ListenStore(engine: FakeSpeechEngine(), output: FakeListenAudioOutput())
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(),
+                                output: FakeListenAudioOutput())
 
         #expect(store.state == .idle)
     }
@@ -35,12 +37,13 @@ struct ListenStoreTests {
     @Test func playSchedulesSegmentsInOrder() async {
         let engine = FakeSpeechEngine()
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: engine, output: output)
+        let store = ListenStore(model: FakeListenModel(engine: engine), networkStatus: FakeNetworkStatus(),
+                                output: output)
 
         store.play(segments: [title, verse1])
-        #expect(store.state == .playing)
         await store.playbackTask?.value
 
+        #expect(store.state == .playing)
         #expect(output.isStarted)
         #expect(engine.spokenTexts == ["The Creation", "In the beginning God created the heaven and the earth."])
         #expect(output.scheduledSampleCounts == [1_200, 1_920, 1_920, 1_560])
@@ -49,7 +52,8 @@ struct ListenStoreTests {
     /// Each segment starts where the previous one's audio ended, so step 12 can find the verse
     /// being played from the played position
     @Test func playRecordsTimeline() async {
-        let store = ListenStore(engine: FakeSpeechEngine(), output: FakeListenAudioOutput())
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(),
+                                output: FakeListenAudioOutput())
 
         store.play(segments: [title, verse1])
         await store.playbackTask?.value
@@ -67,7 +71,7 @@ struct ListenStoreTests {
     /// the output (the fake clears what it recorded, like the real one)
     @Test func stopReturnsToIdle() async {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
         store.play(segments: [title, verse1])
         await store.playbackTask?.value
 
@@ -83,7 +87,7 @@ struct ListenStoreTests {
     /// without a cancellation check the task would schedule the whole passage after stop
     @Test func stopRightAfterPlaySchedulesNothing() async {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
 
         store.play(segments: [title, verse1])
         store.stop()
@@ -97,7 +101,7 @@ struct ListenStoreTests {
     /// so the loop ends normally; the title must not be added to the new, empty timeline
     @Test func stopAfterLastChunkAddsNoTimeline() async {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
         output.onSchedule = { count in
             if count == 1 {
                 output.onSchedule = nil
@@ -117,7 +121,7 @@ struct ListenStoreTests {
     /// scheduled after stop
     @Test func stopMidSegmentSchedulesNothingMore() async {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
         output.onSchedule = { count in
             if count == 2 {
                 output.onSchedule = nil
@@ -137,7 +141,7 @@ struct ListenStoreTests {
     /// Pause and resume only toggle the output; scheduled audio and the timeline stay as they were
     @Test func pauseThenResumeContinues() async {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
         store.play(segments: [title, verse1])
         await store.playbackTask?.value
 
@@ -156,7 +160,7 @@ struct ListenStoreTests {
     /// that must not turn idle into paused
     @Test func pauseWhileIdleDoesNothing() {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
 
         store.pause()
 
@@ -171,7 +175,8 @@ struct ListenStoreTests {
     @Test func newerPlayReplacesOlder() async {
         let engine = FakeSpeechEngine()
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: engine, output: output)
+        let store = ListenStore(model: FakeListenModel(engine: engine), networkStatus: FakeNetworkStatus(),
+                                output: output)
 
         store.play(segments: [title, verse1])
         let firstTask = store.playbackTask
@@ -189,7 +194,7 @@ struct ListenStoreTests {
     /// from the first passage is left in the output or the timeline
     @Test func newerPlayMidSegmentReplacesOlder() async {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
         output.onSchedule = { count in
             if count == 2 {
                 output.onSchedule = nil
@@ -225,7 +230,8 @@ struct ListenStoreTests {
     @Test(.timeLimit(.minutes(1))) func synthesisWaitsWhileThirtySecondsQueued() async throws {
         let engine = FakeSpeechEngine()
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: engine, output: output, pollInterval: .milliseconds(5))
+        let store = ListenStore(model: FakeListenModel(engine: engine), networkStatus: FakeNetworkStatus(),
+                                output: output, pollInterval: .milliseconds(5))
 
         store.play(segments: [longVerse, verse1])
         try await waitUntil { store.timeline.totalSampleCount == 720_000 }
@@ -242,7 +248,8 @@ struct ListenStoreTests {
     /// Stop while waiting ends the task (the time limit fails the test if it never ends)
     @Test(.timeLimit(.minutes(1))) func stopWhileWaitingEndsTask() async throws {
         let engine = FakeSpeechEngine()
-        let store = ListenStore(engine: engine, output: FakeListenAudioOutput(),
+        let store = ListenStore(model: FakeListenModel(engine: engine), networkStatus: FakeNetworkStatus(),
+                                output: FakeListenAudioOutput(),
                                 pollInterval: .milliseconds(5))
 
         store.play(segments: [longVerse, verse1])
@@ -260,7 +267,7 @@ struct ListenStoreTests {
     /// The test moves the fake's played position by hand, then asks the store to read it
     @Test func currentVerseFollowsPlayedPosition() async {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
         store.play(segments: [title, verse1, verse2])
         await store.playbackTask?.value
 
@@ -283,7 +290,7 @@ struct ListenStoreTests {
     /// Nothing is being read after stop, so no verse is outlined
     @Test func stopClearsCurrentVerse() async {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
         store.play(segments: [title, verse1])
         await store.playbackTask?.value
         output.playedSampleCount = 1_200
@@ -300,7 +307,7 @@ struct ListenStoreTests {
     /// Title + Genesis 1:1 is 6,600 samples (0.275 s at 24,000 per second)
     @Test func secondsLeftCountsUnplayedAudio() async throws {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
         store.play(segments: [title, verse1])
         await store.playbackTask?.value
 
@@ -320,7 +327,8 @@ struct ListenStoreTests {
     /// characters are estimated at the rate measured so far: 30 s for 7,200 characters.
     /// After stop there is nothing left to time
     @Test(.timeLimit(.minutes(1))) func secondsLeftEstimatesUnsynthesizedText() async throws {
-        let store = ListenStore(engine: FakeSpeechEngine(), output: FakeListenAudioOutput(),
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(),
+                                output: FakeListenAudioOutput(),
                                 pollInterval: .milliseconds(5))
         store.play(segments: [longVerse, verse1])
         try await waitUntil { store.timeline.totalSampleCount == 720_000 }
@@ -339,7 +347,7 @@ struct ListenStoreTests {
     /// and the output is stopped, which releases the audio session for other apps
     @Test func finishesAfterLastSampleIsPlayed() async {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
         store.play(segments: [title, verse1])
         await store.playbackTask?.value
 
@@ -358,7 +366,7 @@ struct ListenStoreTests {
     /// that is a gap, not the end
     @Test(.timeLimit(.minutes(1))) func notFinishedWhileSegmentsRemain() async throws {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output,
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output,
                                 pollInterval: .milliseconds(5))
         store.play(segments: [longVerse, verse1])
         try await waitUntil { store.timeline.totalSampleCount == 720_000 }
@@ -376,7 +384,7 @@ struct ListenStoreTests {
     /// played position
     @Test(.timeLimit(.minutes(1))) func positionUpdatesOnItsOwn() async throws {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output,
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output,
                                 pollInterval: .milliseconds(5))
         store.play(segments: [title, verse1])
         await store.playbackTask?.value
@@ -390,7 +398,7 @@ struct ListenStoreTests {
     /// Playing past the last sample finishes playback, and the polling task ends with it
     @Test(.timeLimit(.minutes(1))) func pollingEndsWhenFinished() async throws {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output,
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output,
                                 pollInterval: .milliseconds(5))
         store.play(segments: [title, verse1])
         await store.playbackTask?.value
@@ -403,7 +411,8 @@ struct ListenStoreTests {
 
     /// Stop ends the polling task (the time limit fails the test if it never ends)
     @Test(.timeLimit(.minutes(1))) func stopEndsPolling() async {
-        let store = ListenStore(engine: FakeSpeechEngine(), output: FakeListenAudioOutput(),
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(),
+                                output: FakeListenAudioOutput(),
                                 pollInterval: .milliseconds(5))
         store.play(segments: [title, verse1])
         let positionTask = store.positionTask
@@ -418,7 +427,7 @@ struct ListenStoreTests {
     /// Pausing must not end polling: after resume, the verse still follows playback
     @Test(.timeLimit(.minutes(1))) func pollingContinuesAfterPauseAndResume() async throws {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output,
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output,
                                 pollInterval: .milliseconds(5))
         store.play(segments: [title, verse1])
         await store.playbackTask?.value
@@ -437,7 +446,8 @@ struct ListenStoreTests {
     /// The chosen voice is set on the engine before the first segment is spoken
     @Test func voiceIsSetBeforeSpeaking() async {
         let engine = FakeSpeechEngine()
-        let store = ListenStore(engine: engine, output: FakeListenAudioOutput())
+        let store = ListenStore(model: FakeListenModel(engine: engine), networkStatus: FakeNetworkStatus(),
+                                output: FakeListenAudioOutput())
 
         store.setVoice(.heath)
         store.play(segments: [title, verse1])
@@ -450,7 +460,7 @@ struct ListenStoreTests {
     /// choosing the voice already in use changes nothing
     @Test func changingVoiceWhilePlayingStops() async {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
         store.setVoice(.heath)
         store.play(segments: [title, verse1])
         await store.playbackTask?.value
@@ -466,7 +476,7 @@ struct ListenStoreTests {
     /// Rate changes apply to the audio immediately, without restarting, and time left follows
     @Test func rateChangesLive() async throws {
         let output = FakeListenAudioOutput()
-        let store = ListenStore(engine: FakeSpeechEngine(), output: output)
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
         store.play(segments: [title, verse1])
         await store.playbackTask?.value
 
@@ -476,5 +486,259 @@ struct ListenStoreTests {
         #expect(output.rate == 1.5)
         #expect(store.state == .playing)
         #expect(try #require(store.secondsLeft) == 6_600.0 / 24_000 / 1.5)
+    }
+
+    // MARK: Step 14b
+
+    /// Play prepares first (the model loads inside the playback task), then plays
+    @Test func preparesThenPlays() async {
+        let model = FakeListenModel()
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(), output: output)
+
+        store.play(segments: [title, verse1])
+        #expect(store.state == .preparing)
+        #expect(!output.isStarted)
+        await store.playbackTask?.value
+
+        #expect(store.state == .playing)
+        #expect(output.isStarted)
+        #expect(model.loadCount == 1)
+    }
+
+    /// The loaded engine is kept: loading again would cost seconds on every Play
+    @Test func engineIsLoadedOnce() async {
+        let model = FakeListenModel()
+        let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(),
+                                output: FakeListenAudioOutput())
+
+        store.play(segments: [title])
+        await store.playbackTask?.value
+        store.play(segments: [verse1])
+        await store.playbackTask?.value
+
+        #expect(model.loadCount == 1)
+        #expect(model.engine.spokenTexts == [title.text, verse1.text])
+    }
+
+    /// A failed load shows an error and leaves the audio untouched; Play again retries the load
+    @Test func loadFailureFailsAndPlayRetries() async {
+        let model = FakeListenModel()
+        model.loadError = FakeListenModelError()
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(), output: output)
+
+        store.play(segments: [title])
+        await store.playbackTask?.value
+        #expect(store.state == .failed(.loadFailed))
+        #expect(!output.isStarted)
+
+        model.loadError = nil
+        store.play(segments: [title])
+        await store.playbackTask?.value
+        #expect(store.state == .playing)
+        #expect(model.loadCount == 2)
+    }
+
+    // MARK: Step 14c
+
+    /// Not installed: download (progress shown in the state), then load and play.
+    /// The next play finds it installed and doesn't download again
+    @Test(.timeLimit(.minutes(1))) func notInstalledDownloadsThenPlays() async throws {
+        let model = FakeListenModel()
+        model.isInstalled = false
+        model.holdsInstall = true
+        let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(),
+                                output: FakeListenAudioOutput())
+
+        store.play(segments: [title])
+        try await waitUntil { store.state == .downloading(1) }
+        model.finishInstall()
+        await store.playbackTask?.value
+
+        #expect(store.state == .playing)
+        #expect(model.installCount == 1)
+        #expect(model.loadCount == 1)
+
+        store.play(segments: [verse1])
+        await store.playbackTask?.value
+        #expect(model.installCount == 1)
+    }
+
+    /// A failed download shows an error and loads nothing; Play again retries the download
+    @Test func downloadFailureFailsAndPlayRetries() async {
+        let model = FakeListenModel()
+        model.isInstalled = false
+        model.installError = FakeListenModelError()
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(), output: output)
+
+        store.play(segments: [title])
+        await store.playbackTask?.value
+        #expect(store.state == .failed(.downloadFailed))
+        #expect(model.loadCount == 0)
+        #expect(!output.isStarted)
+
+        model.installError = nil
+        store.play(segments: [title])
+        await store.playbackTask?.value
+        #expect(store.state == .playing)
+        #expect(model.installCount == 2)
+    }
+
+    // MARK: Step 14d
+
+    /// Offline with no model: fails at once, without trying the download or the load
+    @Test func offlineWithoutModelFails() async {
+        let model = FakeListenModel()
+        model.isInstalled = false
+        let networkStatus = FakeNetworkStatus()
+        networkStatus.isOnline = false
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: model, networkStatus: networkStatus, output: output)
+
+        store.play(segments: [title])
+        await store.playbackTask?.value
+
+        #expect(store.state == .failed(.offline))
+        #expect(model.installCount == 0)
+        #expect(model.loadCount == 0)
+        #expect(!output.isStarted)
+    }
+
+    /// An installed model plays offline: only the download needs the network
+    @Test func offlineWithModelPlays() async {
+        let networkStatus = FakeNetworkStatus()
+        networkStatus.isOnline = false
+        let store = ListenStore(model: FakeListenModel(), networkStatus: networkStatus,
+                                output: FakeListenAudioOutput())
+
+        store.play(segments: [title])
+        await store.playbackTask?.value
+
+        #expect(store.state == .playing)
+    }
+
+    /// A download cut off by a lost connection shows offline, not a general download failure
+    @Test func connectionLostDuringDownloadFailsOffline() async {
+        let model = FakeListenModel()
+        model.isInstalled = false
+        model.installError = URLError(.networkConnectionLost)
+        let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(), output: FakeListenAudioOutput())
+
+        store.play(segments: [title])
+        await store.playbackTask?.value
+
+        #expect(store.state == .failed(.offline))
+    }
+
+    // MARK: Step 14e-2
+
+    /// Low Data Mode with no model: asks before the download; nothing is downloaded, loaded or started
+    @Test func lowDataModeAsksBeforeDownloading() async {
+        let model = FakeListenModel()
+        model.isInstalled = false
+        let networkStatus = FakeNetworkStatus()
+        networkStatus.isInLowDataMode = true
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: model, networkStatus: networkStatus, output: output)
+
+        store.play(segments: [title])
+        await store.playbackTask?.value
+
+        #expect(store.state == .needsConstrainedDownloadConfirmation)
+        #expect(model.installCount == 0)
+        #expect(model.loadCount == 0)
+        #expect(!output.isStarted)
+    }
+
+    /// After confirming, the next play downloads without asking again (the sheet's alert calls
+    /// `confirmDownload()`, then `play(segments:)`)
+    @Test func confirmThenPlayDownloads() async {
+        let engine = FakeSpeechEngine()
+        let model = FakeListenModel(engine: engine)
+        model.isInstalled = false
+        let networkStatus = FakeNetworkStatus()
+        networkStatus.isInLowDataMode = true
+        let store = ListenStore(model: model, networkStatus: networkStatus, output: FakeListenAudioOutput())
+
+        store.play(segments: [title, verse1])
+        await store.playbackTask?.value
+        store.confirmDownload()
+        store.play(segments: [title, verse1])
+        await store.playbackTask?.value
+
+        #expect(store.state == .playing)
+        #expect(model.installCount == 1)
+        #expect(engine.spokenTexts == [title.text, verse1.text])
+    }
+
+    /// Confirming counts only while asking: confirming while idle, or after Stop declined,
+    /// still asks on the next play
+    @Test func confirmOnlyCountsWhileAsking() async {
+        let model = FakeListenModel()
+        model.isInstalled = false
+        let networkStatus = FakeNetworkStatus()
+        networkStatus.isInLowDataMode = true
+        let store = ListenStore(model: model, networkStatus: networkStatus, output: FakeListenAudioOutput())
+
+        store.confirmDownload()
+        store.play(segments: [title])
+        await store.playbackTask?.value
+        #expect(store.state == .needsConstrainedDownloadConfirmation)
+
+        store.stop()
+        store.confirmDownload()
+        store.play(segments: [title])
+        await store.playbackTask?.value
+
+        #expect(store.state == .needsConstrainedDownloadConfirmation)
+        #expect(model.installCount == 0)
+    }
+
+    // MARK: Step 14f
+
+    /// Not enough free space with no model: fails without downloading, loading or starting output
+    @Test func notEnoughSpaceFails() async {
+        let model = FakeListenModel()
+        model.isInstalled = false
+        model.hasSpaceToInstall = false
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(), output: output)
+
+        store.play(segments: [title])
+        await store.playbackTask?.value
+
+        #expect(store.state == .failed(.notEnoughSpace))
+        #expect(model.installCount == 0)
+        #expect(model.loadCount == 0)
+        #expect(!output.isStarted)
+    }
+
+    /// Low Data Mode doesn't ask about a download that can't fit
+    @Test func notEnoughSpaceFailsBeforeAsking() async {
+        let model = FakeListenModel()
+        model.isInstalled = false
+        model.hasSpaceToInstall = false
+        let networkStatus = FakeNetworkStatus()
+        networkStatus.isInLowDataMode = true
+        let store = ListenStore(model: model, networkStatus: networkStatus, output: FakeListenAudioOutput())
+
+        store.play(segments: [title])
+        await store.playbackTask?.value
+
+        #expect(store.state == .failed(.notEnoughSpace))
+    }
+
+    /// An installed model plays on a full disk: only the download needs the space
+    @Test func installedModelIgnoresFreeSpace() async {
+        let model = FakeListenModel()
+        model.hasSpaceToInstall = false
+        let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(), output: FakeListenAudioOutput())
+
+        store.play(segments: [title])
+        await store.playbackTask?.value
+
+        #expect(store.state == .playing)
     }
 }

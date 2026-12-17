@@ -40,4 +40,24 @@ struct NetworkMonitorTests {
 
         #expect(await monitor.isOnline == false)
     }
+
+    // MARK: Low Data Mode (Listen step 14e-1)
+
+    /// With no reading yet, the connection counts as not constrained
+    @Test func isConstrainedIsFalseUntilFirstReading() {
+        let monitor = NetworkMonitor()
+
+        #expect(monitor.isConstrained == false)
+    }
+
+    /// isConstrained follows the latest reading; a reading that leaves it out means not constrained
+    @Test func isConstrainedFollowsLatestReading() {
+        let monitor = NetworkMonitor()
+
+        monitor.record(isConnected: true, isConstrained: true)
+        #expect(monitor.isConstrained == true)
+
+        monitor.record(isConnected: true)
+        #expect(monitor.isConstrained == false)
+    }
 }

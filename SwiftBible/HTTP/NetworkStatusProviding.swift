@@ -9,5 +9,8 @@ import Foundation
 
 /// Consumed by NetworkMonitor
 protocol NetworkStatusProviding: AnyObject {
+    /// Are we online?
     var isOnline: Bool { get async }
+    /// Is Low Data Mode enabled?
+    var isInLowDataMode: Bool { get }
 }

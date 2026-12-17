@@ -9,4 +9,5 @@ import Foundation
 
 final class AlwaysOnlineNetworkStatus: NetworkStatusProviding {
     var isOnline: Bool { true }
+    var isInLowDataMode: Bool { false }
 }

@@ -16,19 +16,25 @@ nonisolated final class FakeSpeechEngine: SpeechSynthesizing {
     static let samplesPerCharacter = 100
     static let chunkSize = 1_920
 
-    private let state = Mutex<(voice: ListenVoice?, spokenTexts: [String])>((nil, []))
+    private let state = Mutex<(voice: ListenVoice?, spokenTexts: [String], spokenVoices: [ListenVoice?])>((nil, [], []))
 
     var voice: ListenVoice? { state.withLock { $0.voice } }
 
     /// Every text passed to `stream(_:)`, in order
     var spokenTexts: [String] { state.withLock { $0.spokenTexts } }
 
+    /// The voice that was set when each text was passed to `stream(_:)`, in order
+    var spokenVoices: [ListenVoice?] { state.withLock { $0.spokenVoices } }
+
     func setVoice(_ voice: ListenVoice) async throws {
         state.withLock { $0.voice = voice }
     }
 
     func stream(_ text: String) -> AsyncThrowingStream<[Float], Error> {
-        state.withLock { $0.spokenTexts.append(text) }
+        state.withLock {
+            $0.spokenTexts.append(text)
+            $0.spokenVoices.append($0.voice)
+        }
         let total = text.count * Self.samplesPerCharacter
 
         return AsyncThrowingStream { continuation in

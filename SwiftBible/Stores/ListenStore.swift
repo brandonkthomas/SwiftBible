@@ -17,10 +17,24 @@ final class ListenStore {
     /// Current state (idle/playing/paused)
     private(set) var state: State = .idle
     enum State: Equatable {
+        case downloading(Double)
+        case needsConstrainedDownloadConfirmation
+        case preparing
         case idle
         case playing
         case paused
         case finished
+        case failed(ListenFailure)
+    }
+
+    /// Listen State errors
+    enum ListenFailure: Equatable {
+        /// Model download failure
+        case downloadFailed
+        /// Cannot download model due to being offline
+        case offline
+        /// Model load failure
+        case loadFailed
     }
 
     /// Collection of verses to play
@@ -32,8 +46,14 @@ final class ListenStore {
     /// Closure for position polling task
     private(set) var positionTask: Task<Void, Never>?
 
+    /// Audio model implementation
+    private let model: any ListenModelProviding
+
     /// Audio engine implementation
-    private let engine: any SpeechSynthesizing
+    private var engine: (any SpeechSynthesizing)?
+
+    /// Network status implementation (from alternative init overload)
+    private let networkStatus: any NetworkStatusProviding
 
     /// Audio output implementation
     private let output: any ListenAudioOutputting
@@ -53,14 +73,20 @@ final class ListenStore {
     /// Which voice does the next play use?
     private(set) var voice: ListenVoice?
 
+    /// Have we confirmed downloads (while in Low Data Mode)?
+    private(set) var constrainedDownloadWasConfirmed: Bool = false
+
     private static let logger = Logger(subsystem: "SwiftBible", category: "ListenStore")
 
     // MARK: Init
 
-    init(engine: SpeechSynthesizing,
+    /// Init overload w/ NetworkStatusProviding
+    init(model: any ListenModelProviding,
+         networkStatus: any NetworkStatusProviding,
          output: ListenAudioOutputting,
          pollInterval: Duration = .milliseconds(250)) {
-        self.engine = engine
+        self.model = model
+        self.networkStatus = networkStatus
         self.output = output
         self.pollInterval = pollInterval
     }
@@ -75,73 +101,156 @@ final class ListenStore {
         // keep track of all segments for later use
         self.segments = segments
 
-        do {
-            // start
-            try output.start()
-            self.state = .playing
+        self.state = .preparing
 
-            // create + store position task (update position then wait)
-            self.positionTask = Task<Void, Never> {
-                do {
-                    while !Task.isCancelled {
-                        // update position then sleep
-                        self.updatePosition()
+        // create + store position task (update position then wait)
+        self.positionTask = Task<Void, Never> {
+            do {
+                // infinite loop while we're an active task
+                while !Task.isCancelled {
+                    // update position then sleep
+                    self.updatePosition()
+                    try await Task.sleep(for: pollInterval)
+                }
+            } catch is CancellationError {
+                Self.logger.debug("Position task cancelled (non-issue)")
+            } catch {
+                Self.logger.error("Position task failed: \(error.localizedDescription)")
+            }
+        }
+
+        // create + store playback task
+        self.playbackTask = Task<Void, Never> {
+            do {
+                // (1/5) check for model download state first
+                if engine == nil && !model.isInstalled {
+                    // before downloading, ensure we're online
+                    guard await networkStatus.isOnline else {
+                        // ensure that we haven't been cancelled
+                        if !Task.isCancelled {
+                            stop()
+                            state = .failed(.offline)
+                        }
+                        return
+                    }
+
+                    // ensure that we haven't been cancelled
+                    guard !Task.isCancelled else { return }
+
+                    // before downloading, if we're in low data mode, ask user for permission
+                    // until they agree
+                    if networkStatus.isInLowDataMode && !self.constrainedDownloadWasConfirmed {
+                        // ensure that we haven't been cancelled
+                        if !Task.isCancelled {
+                            stop()
+                            state = .needsConstrainedDownloadConfirmation
+                        }
+                        return
+                    }
+
+                    // we're online; begin download attempt
+                    state = .downloading(0)
+
+                    do {
+                        try await model.install(progress: { progress in
+                            // need closure's logic to be on MainActor so we can touch the
+                            // store's properties
+                            Task { @MainActor in
+                                if case .downloading = self.state {
+                                    self.state = .downloading(progress)
+                                }
+                            }
+                        })
+                    } catch {
+                        Self.logger.error("Failed to download model: \(error.localizedDescription)")
+
+                        // ensure that we haven't been cancelled
+                        if !Task.isCancelled {
+                            stop()
+                            state = error.isOfflineError ? .failed(.offline) : .failed(.downloadFailed)
+                        }
+
+                        return
+                    }
+
+                    // ensure that we haven't been cancelled
+                    guard !Task.isCancelled else { return }
+
+                    // begin preparation
+                    state = .preparing
+                }
+
+                // (2/5) model is installed; make sure engine is loaded
+                if engine == nil {
+                    do {
+                        engine = try await model.loadEngine()
+                    } catch {
+                        Self.logger.error("Failed to load engine: \(error.localizedDescription)")
+
+                        // ensure that we haven't been cancelled
+                        if !Task.isCancelled {
+                            stop()
+                            state = .failed(.loadFailed)
+                        }
+
+                        return
+                    }
+                }
+
+                // Cancelled tasks should never write state... sanity check
+                guard !Task.isCancelled else { return }
+
+                // ensure engine load worked
+                guard let engine else {
+                    state = .failed(.loadFailed)
+                    return
+                }
+
+                // (3/5) engine is loaded; lets begin
+                try output.start()
+                state = .playing
+
+                // (4/5) change preferred voice if necessary before segment loop
+                if let preferredVoice = self.voice,
+                   preferredVoice != engine.voice {
+                    try await engine.setVoice(preferredVoice)
+                }
+
+                // (5/5) loop over each segment's verse(s) and schedule them for playback
+                for segment in segments {
+                    // ensure that we haven't been cancelled
+                    guard !Task.isCancelled else { return }
+
+                    var sampleCount = 0
+
+                    // sleep if we've hit max look-ahead buffer time
+                    while timeline.totalSampleCount - output.playedSampleCount
+                            >= ListenTimeline.lookAheadSampleCount {
                         try await Task.sleep(for: pollInterval)
                     }
-                } catch is CancellationError {
-                    Self.logger.debug("Position task cancelled (non-issue)")
-                } catch {
-                    Self.logger.error("Position task failed: \(error.localizedDescription)")
-                }
-            }
 
-            // create + store playback task
-            self.playbackTask = Task<Void, Never> {
-                do {
-                    // change preferred voice if necessary before segment loop
-                    if let preferredVoice = self.voice,
-                       preferredVoice != engine.voice {
-                        try await engine.setVoice(preferredVoice)
-                    }
-
-                    // loop over each segment (verses)
-                    for segment in segments {
-                        // ensure that we haven't been cancelled
+                    // loop over this segment's audio stream chunks
+                    // Schedule them and add to local sampleCount total
+                    for try await chunk in engine.stream(segment.text) {
+                        // ensure AGAIN that we haven't been cancelled
                         guard !Task.isCancelled else { return }
 
-                        var sampleCount = 0
-
-                        // sleep if we've hit max look-ahead buffer time
-                        while timeline.totalSampleCount - output.playedSampleCount
-                                >= ListenTimeline.lookAheadSampleCount {
-                            try await Task.sleep(for: pollInterval)
-                        }
-
-                        // loop over this segment's audio stream chunks
-                        // Schedule them and add to local sampleCount total
-                        for try await chunk in engine.stream(segment.text) {
-                            // ensure AGAIN that we haven't been cancelled
-                            guard !Task.isCancelled else { return }
-
-                            output.schedule(chunk)
-                            sampleCount += chunk.count
-                        }
-
-                        // ensure FINALLY that we haven't been cancelled
-                        guard !Task.isCancelled else { return }
-
-                        // append this segment + its total samples to timeline
-                        timeline.append(segment, sampleCount: sampleCount)
+                        output.schedule(chunk)
+                        sampleCount += chunk.count
                     }
-                } catch is CancellationError {
-                    Self.logger.debug("Playback task cancelled (non-issue)")
-                } catch {
-                    Self.logger.error("Playback task failed: \(error.localizedDescription)")
+
+                    // ensure FINALLY that we haven't been cancelled
+                    guard !Task.isCancelled else { return }
+
+                    // append this segment + its total samples to timeline
+                    timeline.append(segment, sampleCount: sampleCount)
                 }
+            } catch is CancellationError {
+                Self.logger.debug("Playback task cancelled (non-issue)")
+            } catch {
+                Self.logger.error("Playback task failed: \(error.localizedDescription)")
+                stop()
             }
-        } catch {
-            Self.logger.error("Output failed to start: \(error.localizedDescription)")
-            self.state = .idle
         }
     }
 
@@ -222,5 +331,14 @@ final class ListenStore {
     /// Change the preferred speaking rate
     func setRate(_ rate: Float) {
         output.rate = rate
+    }
+
+    /// Mark download as confirmed (for Low Data Mode)
+    func confirmDownload() {
+        // only proceed w/ confirm action if we actually do need confirmation
+        guard case .needsConstrainedDownloadConfirmation = state else {
+            return
+        }
+        constrainedDownloadWasConfirmed = true
     }
 }

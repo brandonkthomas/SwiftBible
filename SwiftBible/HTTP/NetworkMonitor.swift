@@ -21,6 +21,9 @@ final class NetworkMonitor: NetworkStatusProviding {
     /// nil = no reading yet; observed by views that reload when the connection changes
     private(set) var isConnected: Bool?
 
+    /// nil = no reading yet; observed by views that reload when the connection changes
+    private(set) var isConstrained: Bool = false
+
     // MARK: Properties (Private)
 
     /// Callers of isOnline waiting for the first reading
@@ -44,6 +47,13 @@ final class NetworkMonitor: NetworkStatusProviding {
         }
     }
 
+    /// The latest reading, or the first one once it arrives
+    var isInLowDataMode: Bool {
+        get {
+            isConstrained
+        }
+    }
+
     // MARK: Functions
 
     /// Starts following the system's network path; later calls do nothing
@@ -55,14 +65,17 @@ final class NetworkMonitor: NetworkStatusProviding {
         // iterating starts NWPathMonitor's AsyncSequence... each path is one reading
         monitoringTask = Task {
             for await path in NWPathMonitor() {
-                record(isConnected: path.status == .satisfied)
+                record(isConnected: path.status == .satisfied,
+                       isConstrained: path.isConstrained)
             }
         }
     }
 
     /// Saves reading & answers everyone waiting for the initial one
-    func record(isConnected: Bool) {
+    func record(isConnected: Bool,
+                isConstrained: Bool = false) {
         self.isConnected = isConnected
+        self.isConstrained = isConstrained
 
         // each continuation must be resumed exactly once!
         let waiters = firstReadingWaiters
