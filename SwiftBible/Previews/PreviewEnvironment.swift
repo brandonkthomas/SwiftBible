@@ -14,6 +14,7 @@ struct PreviewEnvironment {
     // MARK: Properties
 
     let readerStore: ReaderStore
+    let listenStore: ListenStore
     let passageStore: BiblePassageStore
     let catalogStore: BibleCatalogStore
     let libraryStore: LibraryStore
@@ -40,6 +41,9 @@ struct PreviewEnvironment {
                                        catalogStore: catalogStore,
                                        preferencesStore: preferencesStore,
                                        libraryRepository: libraryRepository)
+        self.listenStore = ListenStore(model: PhononListenModel(),
+                                       networkStatus: networkMonitor,
+                                       output: ListenAudioOutput())
         self.libraryStore = LibraryStore(libraryRepository: libraryRepository,
                                          catalogStore: catalogStore,
                                          passageStore: passageStore)
@@ -55,6 +59,7 @@ extension View {
     func previewEnvironment(_ environment: PreviewEnvironment = PreviewEnvironment()) -> some View {
         self
             .environment(environment.readerStore)
+            .environment(environment.listenStore)
             .environment(environment.catalogStore)
             .environment(environment.libraryStore)
             .environment(environment.searchStore)

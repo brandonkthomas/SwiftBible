@@ -48,6 +48,7 @@ struct SwiftBibleApp: App {
                 // this has @Observable state, so we need type-based environment
                 // Type-keyed is for @Observable (type itself is the key: stored under ReaderStore)
                 .environment(appEnvironment.readerStore)
+                .environment(appEnvironment.listenStore)
                 .environment(appEnvironment.catalogStore)
                 .environment(appEnvironment.libraryStore)
                 .environment(appEnvironment.searchStore)

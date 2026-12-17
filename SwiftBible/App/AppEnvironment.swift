@@ -24,11 +24,13 @@ final class AppEnvironment {
     // MARK: Properties
 
     let readerStore: ReaderStore
+    let listenStore: ListenStore
     let passageStore: BiblePassageStore
     let catalogStore: BibleCatalogStore
     let libraryStore: LibraryStore
     let searchStore: SearchStore
     let preferencesStore: PreferencesStore
+
     let networkMonitor: NetworkMonitor
 
     let appConfiguration: AppConfiguration
@@ -245,6 +247,11 @@ final class AppEnvironment {
                                        catalogStore: catalogStore,
                                        preferencesStore: preferencesStore,
                                        libraryRepository: libraryRepository)
+
+        // ListenStore
+        self.listenStore = ListenStore(model: PhononListenModel(),
+                                       networkStatus: networkStatus,
+                                       output: ListenAudioOutput())
 
         // LibraryStore 2 - presentation view for annotations
         self.libraryStore = LibraryStore(libraryRepository: libraryRepository,
