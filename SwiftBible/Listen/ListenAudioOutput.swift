@@ -120,10 +120,14 @@ final class ListenAudioOutput: ListenAudioOutputting {
     }
 
     /// Begin playback
-    func start() throws {
+    func start() async throws {
         try AVAudioSession.sharedInstance().setCategory(.playback,
                                                         mode: .spokenAudio)
-        try AVAudioSession.sharedInstance().setActive(true)
+        if #available(iOS 27, *) {
+            try await AVAudioSession.sharedInstance().activate()
+        } else {
+            try AVAudioSession.sharedInstance().setActive(true)
+        }
         try self.startAudio()
     }
 
@@ -214,11 +218,18 @@ final class ListenAudioOutput: ListenAudioOutputting {
     }
 
     private func tryReleaseAudio() {
-        do {
-            try AVAudioSession.sharedInstance().setActive(false,
-                                                          options: .notifyOthersOnDeactivation)
-        } catch {
-            Self.logger.error("Failed to deactivate shared AVAudioSession: \(error.localizedDescription)")
+        Task {
+            do {
+                if #available(iOS 27, *) {
+                    try await AVAudioSession.sharedInstance()
+                        .deactivate(options: .notifyOthersOnDeactivation)
+                } else {
+                    try AVAudioSession.sharedInstance()
+                        .setActive(false, options: .notifyOthersOnDeactivation)
+                }
+            } catch {
+                Self.logger.error("Failed to deactivate shared AVAudioSession: \(error.localizedDescription)")
+            }
         }
     }
 }

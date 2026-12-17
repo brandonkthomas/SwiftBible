@@ -19,7 +19,7 @@ protocol ListenAudioOutputting: AnyObject {
     var onSystemPause: (() -> Void)? { get set }
 
     /// Begin playing
-    func start() throws
+    func start() async throws
 
     /// Queues one chunk
     func schedule(_ samples: [Float])

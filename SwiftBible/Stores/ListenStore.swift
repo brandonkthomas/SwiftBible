@@ -231,7 +231,8 @@ final class ListenStore {
                 }
 
                 // (3/5) engine is loaded; lets begin
-                try output.start()
+                try await output.start()
+                guard !Task.isCancelled else { return }
                 state = .playing
 
                 // (4/5) change preferred voice if necessary before segment loop

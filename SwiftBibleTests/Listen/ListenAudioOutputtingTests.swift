@@ -17,11 +17,11 @@ struct ListenAudioOutputtingTests {
     // MARK: Step 9a
 
     /// Two 80 ms chunks (1,920 samples each at 24,000 per second) and a shorter last chunk
-    @Test func scheduleAfterStart() throws {
+    @Test func scheduleAfterStart() async throws {
         let fake = FakeListenAudioOutput()
         let output: any ListenAudioOutputting = fake
 
-        try output.start()
+        try await output.start()
         output.schedule([Float](repeating: 0, count: 1_920))
         output.schedule([Float](repeating: 0, count: 1_920))
         output.schedule([Float](repeating: 0, count: 1_560))
@@ -44,10 +44,10 @@ struct ListenAudioOutputtingTests {
     }
 
     /// Pause keeps the played position (the verse outline stays put); stop resets it
-    @Test func pauseKeepsPositionStopResets() throws {
+    @Test func pauseKeepsPositionStopResets() async throws {
         let fake = FakeListenAudioOutput()
         let output: any ListenAudioOutputting = fake
-        try output.start()
+        try await output.start()
         fake.playedSampleCount = 24_000
 
         output.pause()
