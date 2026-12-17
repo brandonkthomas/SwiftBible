@@ -73,6 +73,9 @@ final class ListenStore {
     /// How many segments do we have?
     private var segments: [ListenSegment] = []
 
+    /// Which passage do our current segments belong to?
+    private(set) var passage: BiblePassageKey?
+
     /// Which voice does the next play use?
     private(set) var voice: ListenVoice?
 
@@ -92,17 +95,25 @@ final class ListenStore {
         self.networkStatus = networkStatus
         self.output = output
         self.pollInterval = pollInterval
+
+        self.output.onSystemPause = { [weak self] in
+            if case .playing = self?.state {
+                self?.pause()
+            }
+        }
     }
 
     // MARK: Functions
 
     /// Begin playback, given a list of segments
-    func play(segments: [ListenSegment]) {
+    func play(segments: [ListenSegment],
+              passage: BiblePassageKey) {
         // stop any existing passages first
         self.stop()
 
-        // keep track of all segments for later use
+        // keep track of all segments / passage for later use
         self.segments = segments
+        self.passage = passage
 
         self.state = .preparing
 
@@ -277,6 +288,7 @@ final class ListenStore {
         timeline = ListenTimeline()
         secondsLeft = nil
         segments = []
+        passage = nil
         state = .idle
     }
 
@@ -353,5 +365,13 @@ final class ListenStore {
             return
         }
         constrainedDownloadWasConfirmed = true
+    }
+
+    /// When Reader changes its selected passage, we need to stop playback for that passage
+    /// (if it was playing)
+    func readerSelected(_ passage: BiblePassageKey) {
+        if self.state != .idle && self.passage != passage {
+            stop()
+        }
     }
 }

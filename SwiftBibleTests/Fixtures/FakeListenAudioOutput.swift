@@ -24,6 +24,14 @@ final class FakeListenAudioOutput: ListenAudioOutputting {
     /// act at an exact point during synthesis
     var onSchedule: ((Int) -> Void)?
 
+    /// Set by `ListenStore`; the real output calls it when the system pauses audio (step 15b)
+    var onSystemPause: (() -> Void)?
+
+    /// What the real output does for a phone call, Siri, or headphones unplugged
+    func simulateSystemPause() {
+        onSystemPause?()
+    }
+
     func start() throws {
         isStarted = true
         isPaused = false

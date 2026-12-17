@@ -60,6 +60,12 @@ final class ListenAudioOutput: ListenAudioOutputting {
     /// Keep track of last state upon pause
     private var pausedSampleTime: Int = 0
 
+    /// Called when system pauses audio (interruption began, headphones unplugged)
+    var onSystemPause: (() -> Void)?
+
+    /// Audio session interruption + route change observers; removed on deinit
+    private var observerTokens: [any NSObjectProtocol] = []
+
     /// logger
     private static let logger = Logger(subsystem: "SwiftBible", category: "ListenAudioOutput")
 
@@ -72,6 +78,15 @@ final class ListenAudioOutput: ListenAudioOutputting {
         engine.connect(playerNode, to: unitTimePitch, format: Self.format)
         // main mixer node is built-in final stop before we hit the audio device (speaker)
         engine.connect(unitTimePitch, to: engine.mainMixerNode, format: Self.format)
+
+        observeSystemPauses()
+    }
+
+    /// Isolated so MainActor tokens can be read here
+    isolated deinit {
+        for token in observerTokens {
+            NotificationCenter.default.removeObserver(token)
+        }
     }
 
     // MARK: Functions
@@ -146,6 +161,56 @@ final class ListenAudioOutput: ListenAudioOutputting {
     private func startAudio() throws {
         try engine.start()
         playerNode.play()
+    }
+
+    /// Reports interruptions and route changes
+    private func observeSystemPauses() {
+        let center = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+
+        // queue
+        // .main runs the blocks on the main thread, so assumeIsolated holds
+        let interruptionToken = center.addObserver(forName: AVAudioSession.interruptionNotification,
+                                                   object: session,
+                                                   queue: .main) { [weak self] notification in
+            let shouldPause = Self.isInterruptionBegan(notification.userInfo)
+            MainActor.assumeIsolated {
+                if shouldPause {
+                    self?.onSystemPause?()
+                }
+            }
+        }
+
+        let routeChangeToken = center.addObserver(forName: AVAudioSession.routeChangeNotification,
+                                                  object: session,
+                                                  queue: .main) { [weak self] notification in
+            let shouldPause = Self.isOldDeviceUnavailable(notification.userInfo)
+            MainActor.assumeIsolated {
+                if shouldPause {
+                    self?.onSystemPause?()
+                }
+            }
+        }
+
+        observerTokens = [interruptionToken, routeChangeToken]
+    }
+
+    /// Interruption handler
+    nonisolated private static func isInterruptionBegan(_ userInfo: [AnyHashable: Any]?) -> Bool {
+        guard let rawValue = userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: rawValue) else {
+            return false
+        }
+        return type == .began
+    }
+
+    /// Route change handler
+    nonisolated private static func isOldDeviceUnavailable(_ userInfo: [AnyHashable: Any]?) -> Bool {
+        guard let rawValue = userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              let reason = AVAudioSession.RouteChangeReason(rawValue: rawValue) else {
+            return false
+        }
+        return reason == .oldDeviceUnavailable
     }
 
     private func tryReleaseAudio() {

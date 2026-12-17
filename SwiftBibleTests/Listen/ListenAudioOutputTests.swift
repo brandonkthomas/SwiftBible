@@ -80,4 +80,62 @@ struct ListenAudioOutputTests {
         #expect(output.rate == 1.5)
         #expect(output.playedSampleCount == 0)
     }
+
+    // MARK: Step 15c
+
+    /// A call or Siri starting (interruption began) reports a system pause; the interruption
+    /// ending doesn't (the user resumes with Play)
+    @Test func interruptionBeganReportsSystemPause() {
+        let output = ListenAudioOutput()
+        var systemPauseCount = 0
+        output.onSystemPause = { systemPauseCount += 1 }
+
+        postSessionNotification(AVAudioSession.interruptionNotification,
+                                userInfo: [AVAudioSessionInterruptionTypeKey:
+                                            AVAudioSession.InterruptionType.began.rawValue])
+        #expect(systemPauseCount == 1)
+
+        postSessionNotification(AVAudioSession.interruptionNotification,
+                                userInfo: [AVAudioSessionInterruptionTypeKey:
+                                            AVAudioSession.InterruptionType.ended.rawValue])
+        #expect(systemPauseCount == 1)
+    }
+
+    /// Headphones unplugged (the old route went away) reports a system pause; plugging them in
+    /// doesn't
+    @Test func headphonesUnpluggedReportsSystemPause() {
+        let output = ListenAudioOutput()
+        var systemPauseCount = 0
+        output.onSystemPause = { systemPauseCount += 1 }
+
+        postSessionNotification(AVAudioSession.routeChangeNotification,
+                                userInfo: [AVAudioSessionRouteChangeReasonKey:
+                                            AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue])
+        #expect(systemPauseCount == 1)
+
+        postSessionNotification(AVAudioSession.routeChangeNotification,
+                                userInfo: [AVAudioSessionRouteChangeReasonKey:
+                                            AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue])
+        #expect(systemPauseCount == 1)
+    }
+
+    /// NotificationCenter holds the observer blocks; they must not keep the output alive
+    @Test func observersDoNotKeepOutputAlive() {
+        weak var weakOutput: ListenAudioOutput?
+
+        do {
+            let output = ListenAudioOutput()
+            weakOutput = output
+        }
+
+        #expect(weakOutput == nil)
+    }
+
+    // MARK: Private Helpers
+
+    /// Posts what `AVAudioSession` sends. The test runs on the main queue, so observers added with
+    /// `queue: .main` run before `post` returns
+    private func postSessionNotification(_ name: Notification.Name, userInfo: [AnyHashable: Any]) {
+        NotificationCenter.default.post(name: name, object: AVAudioSession.sharedInstance(), userInfo: userInfo)
+    }
 }

@@ -15,6 +15,10 @@ struct ListenStoreTests {
 
     /// A heading (no verse) then Genesis 1:1. The fake engine makes 100 samples per character:
     /// 12 characters is 1,200 samples (one chunk); 54 characters is 5,400 (1,920 + 1,920 + 1,560)
+    /// Genesis 1 and 2 in one translation; 2 stands in for any other passage the Reader shows
+    private let genesis1 = BiblePassageKey(translationID: 111, bookCode: "GEN", chapter: 1)
+    private let genesis2 = BiblePassageKey(translationID: 111, bookCode: "GEN", chapter: 2)
+
     private let title = ListenSegment(verseRange: nil, text: "The Creation")
     private let verse1 = ListenSegment(verseRange: RenderedVerseRange(startVerse: 1),
                                        text: "In the beginning God created the heaven and the earth.")
@@ -40,7 +44,7 @@ struct ListenStoreTests {
         let store = ListenStore(model: FakeListenModel(engine: engine), networkStatus: FakeNetworkStatus(),
                                 output: output)
 
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(store.state == .playing)
@@ -55,7 +59,7 @@ struct ListenStoreTests {
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(),
                                 output: FakeListenAudioOutput())
 
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(store.timeline.segmentStarts == [
@@ -72,7 +76,7 @@ struct ListenStoreTests {
     @Test func stopReturnsToIdle() async {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         store.stop()
@@ -89,7 +93,7 @@ struct ListenStoreTests {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
 
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         store.stop()
         await store.playbackTask?.value
 
@@ -109,7 +113,7 @@ struct ListenStoreTests {
             }
         }
 
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(output.scheduledSampleCounts.isEmpty)
@@ -129,7 +133,7 @@ struct ListenStoreTests {
             }
         }
 
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(output.scheduledSampleCounts.isEmpty)
@@ -142,7 +146,7 @@ struct ListenStoreTests {
     @Test func pauseThenResumeContinues() async {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         store.pause()
@@ -178,9 +182,9 @@ struct ListenStoreTests {
         let store = ListenStore(model: FakeListenModel(engine: engine), networkStatus: FakeNetworkStatus(),
                                 output: output)
 
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         let firstTask = store.playbackTask
-        store.play(segments: [verse1])
+        store.play(segments: [verse1], passage: genesis1)
         await firstTask?.value
         await store.playbackTask?.value
 
@@ -198,11 +202,11 @@ struct ListenStoreTests {
         output.onSchedule = { count in
             if count == 2 {
                 output.onSchedule = nil
-                store.play(segments: [title])
+                store.play(segments: [title], passage: genesis1)
             }
         }
 
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         let firstTask = store.playbackTask
         await firstTask?.value
         // By now the second play has replaced `playbackTask`
@@ -233,7 +237,7 @@ struct ListenStoreTests {
         let store = ListenStore(model: FakeListenModel(engine: engine), networkStatus: FakeNetworkStatus(),
                                 output: output, pollInterval: .milliseconds(5))
 
-        store.play(segments: [longVerse, verse1])
+        store.play(segments: [longVerse, verse1], passage: genesis1)
         try await waitUntil { store.timeline.totalSampleCount == 720_000 }
         try await Task.sleep(for: .milliseconds(50))
         #expect(engine.spokenTexts.count == 1)
@@ -252,7 +256,7 @@ struct ListenStoreTests {
                                 output: FakeListenAudioOutput(),
                                 pollInterval: .milliseconds(5))
 
-        store.play(segments: [longVerse, verse1])
+        store.play(segments: [longVerse, verse1], passage: genesis1)
         try await waitUntil { store.timeline.totalSampleCount == 720_000 }
         store.stop()
         await store.playbackTask?.value
@@ -268,7 +272,7 @@ struct ListenStoreTests {
     @Test func currentVerseFollowsPlayedPosition() async {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
-        store.play(segments: [title, verse1, verse2])
+        store.play(segments: [title, verse1, verse2], passage: genesis1)
         await store.playbackTask?.value
 
         store.updatePosition()
@@ -291,7 +295,7 @@ struct ListenStoreTests {
     @Test func stopClearsCurrentVerse() async {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
         output.playedSampleCount = 1_200
         store.updatePosition()
@@ -308,7 +312,7 @@ struct ListenStoreTests {
     @Test func secondsLeftCountsUnplayedAudio() async throws {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         store.updatePosition()
@@ -330,7 +334,7 @@ struct ListenStoreTests {
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(),
                                 output: FakeListenAudioOutput(),
                                 pollInterval: .milliseconds(5))
-        store.play(segments: [longVerse, verse1])
+        store.play(segments: [longVerse, verse1], passage: genesis1)
         try await waitUntil { store.timeline.totalSampleCount == 720_000 }
 
         store.updatePosition()
@@ -348,7 +352,7 @@ struct ListenStoreTests {
     @Test func finishesAfterLastSampleIsPlayed() async {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         output.playedSampleCount = 6_599
@@ -368,7 +372,7 @@ struct ListenStoreTests {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output,
                                 pollInterval: .milliseconds(5))
-        store.play(segments: [longVerse, verse1])
+        store.play(segments: [longVerse, verse1], passage: genesis1)
         try await waitUntil { store.timeline.totalSampleCount == 720_000 }
 
         output.playedSampleCount = 720_000
@@ -386,7 +390,7 @@ struct ListenStoreTests {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output,
                                 pollInterval: .milliseconds(5))
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         output.playedSampleCount = 1_200
@@ -400,7 +404,7 @@ struct ListenStoreTests {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output,
                                 pollInterval: .milliseconds(5))
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         output.playedSampleCount = 6_600
@@ -414,7 +418,7 @@ struct ListenStoreTests {
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(),
                                 output: FakeListenAudioOutput(),
                                 pollInterval: .milliseconds(5))
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         let positionTask = store.positionTask
 
         store.stop()
@@ -429,7 +433,7 @@ struct ListenStoreTests {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output,
                                 pollInterval: .milliseconds(5))
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         store.pause()
@@ -450,7 +454,7 @@ struct ListenStoreTests {
                                 output: FakeListenAudioOutput())
 
         store.setVoice(.heath)
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(engine.spokenVoices == [.heath, .heath])
@@ -462,7 +466,7 @@ struct ListenStoreTests {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
         store.setVoice(.heath)
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         store.setVoice(.heath)
@@ -477,7 +481,7 @@ struct ListenStoreTests {
     @Test func rateChangesLive() async throws {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         store.setRate(1.5)
@@ -496,7 +500,7 @@ struct ListenStoreTests {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(), output: output)
 
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         #expect(store.state == .preparing)
         #expect(!output.isStarted)
         await store.playbackTask?.value
@@ -512,9 +516,9 @@ struct ListenStoreTests {
         let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(),
                                 output: FakeListenAudioOutput())
 
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
-        store.play(segments: [verse1])
+        store.play(segments: [verse1], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(model.loadCount == 1)
@@ -528,13 +532,13 @@ struct ListenStoreTests {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(), output: output)
 
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
         #expect(store.state == .failed(.loadFailed))
         #expect(!output.isStarted)
 
         model.loadError = nil
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
         #expect(store.state == .playing)
         #expect(model.loadCount == 2)
@@ -551,7 +555,7 @@ struct ListenStoreTests {
         let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(),
                                 output: FakeListenAudioOutput())
 
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         try await waitUntil { store.state == .downloading(1) }
         model.finishInstall()
         await store.playbackTask?.value
@@ -560,7 +564,7 @@ struct ListenStoreTests {
         #expect(model.installCount == 1)
         #expect(model.loadCount == 1)
 
-        store.play(segments: [verse1])
+        store.play(segments: [verse1], passage: genesis1)
         await store.playbackTask?.value
         #expect(model.installCount == 1)
     }
@@ -573,14 +577,14 @@ struct ListenStoreTests {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(), output: output)
 
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
         #expect(store.state == .failed(.downloadFailed))
         #expect(model.loadCount == 0)
         #expect(!output.isStarted)
 
         model.installError = nil
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
         #expect(store.state == .playing)
         #expect(model.installCount == 2)
@@ -597,7 +601,7 @@ struct ListenStoreTests {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: model, networkStatus: networkStatus, output: output)
 
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(store.state == .failed(.offline))
@@ -613,7 +617,7 @@ struct ListenStoreTests {
         let store = ListenStore(model: FakeListenModel(), networkStatus: networkStatus,
                                 output: FakeListenAudioOutput())
 
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(store.state == .playing)
@@ -626,7 +630,7 @@ struct ListenStoreTests {
         model.installError = URLError(.networkConnectionLost)
         let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(), output: FakeListenAudioOutput())
 
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(store.state == .failed(.offline))
@@ -643,7 +647,7 @@ struct ListenStoreTests {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: model, networkStatus: networkStatus, output: output)
 
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(store.state == .needsConstrainedDownloadConfirmation)
@@ -662,10 +666,10 @@ struct ListenStoreTests {
         networkStatus.isInLowDataMode = true
         let store = ListenStore(model: model, networkStatus: networkStatus, output: FakeListenAudioOutput())
 
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
         store.confirmDownload()
-        store.play(segments: [title, verse1])
+        store.play(segments: [title, verse1], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(store.state == .playing)
@@ -683,13 +687,13 @@ struct ListenStoreTests {
         let store = ListenStore(model: model, networkStatus: networkStatus, output: FakeListenAudioOutput())
 
         store.confirmDownload()
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
         #expect(store.state == .needsConstrainedDownloadConfirmation)
 
         store.stop()
         store.confirmDownload()
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(store.state == .needsConstrainedDownloadConfirmation)
@@ -706,10 +710,10 @@ struct ListenStoreTests {
         let output = FakeListenAudioOutput()
         let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(), output: output)
 
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
 
-        #expect(store.state == .failed(.notEnoughSpace))
+        #expect(store.state == .failed(.needsFreeStorageSpace))
         #expect(model.installCount == 0)
         #expect(model.loadCount == 0)
         #expect(!output.isStarted)
@@ -724,10 +728,10 @@ struct ListenStoreTests {
         networkStatus.isInLowDataMode = true
         let store = ListenStore(model: model, networkStatus: networkStatus, output: FakeListenAudioOutput())
 
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
 
-        #expect(store.state == .failed(.notEnoughSpace))
+        #expect(store.state == .failed(.needsFreeStorageSpace))
     }
 
     /// An installed model plays on a full disk: only the download needs the space
@@ -736,9 +740,95 @@ struct ListenStoreTests {
         model.hasSpaceToInstall = false
         let store = ListenStore(model: model, networkStatus: FakeNetworkStatus(), output: FakeListenAudioOutput())
 
-        store.play(segments: [title])
+        store.play(segments: [title], passage: genesis1)
         await store.playbackTask?.value
 
         #expect(store.state == .playing)
+    }
+
+    // MARK: Step 15a
+
+    /// Play remembers which passage it is reading; stop forgets it
+    @Test func playRemembersPassage() async {
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(),
+                                output: FakeListenAudioOutput())
+
+        store.play(segments: [title], passage: genesis1)
+        #expect(store.passage == genesis1)
+
+        store.stop()
+        #expect(store.passage == nil)
+    }
+
+    /// The Reader showing another passage (or another translation) stops playback
+    @Test func readerShowingAnotherPassageStops() async {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
+        store.play(segments: [title, verse1], passage: genesis1)
+        await store.playbackTask?.value
+
+        store.readerSelected(genesis2)
+
+        #expect(store.state == .idle)
+        #expect(store.passage == nil)
+        #expect(!output.isStarted)
+    }
+
+    /// The Reader showing the same passage again (a reload) keeps playing; while idle it does nothing
+    @Test func readerShowingSamePassageKeepsPlaying() async {
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(),
+                                output: FakeListenAudioOutput())
+
+        store.readerSelected(genesis2)
+        #expect(store.state == .idle)
+
+        store.play(segments: [title, verse1], passage: genesis1)
+        await store.playbackTask?.value
+        store.readerSelected(genesis1)
+
+        #expect(store.state == .playing)
+        #expect(store.passage == genesis1)
+    }
+
+    // MARK: Step 15b
+
+    /// A system pause (phone call, Siri, headphones unplugged) while playing acts like the Pause
+    /// button, so Play continues from there
+    @Test func systemPauseWhilePlayingPauses() async {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
+        store.play(segments: [title, verse1], passage: genesis1)
+        await store.playbackTask?.value
+
+        output.simulateSystemPause()
+        #expect(store.state == .paused)
+        #expect(output.isPaused)
+
+        store.resume()
+        #expect(store.state == .playing)
+    }
+
+    /// A system pause only matters while playing
+    @Test func systemPauseWhileIdleDoesNothing() {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
+
+        output.simulateSystemPause()
+
+        #expect(store.state == .idle)
+        #expect(!output.isPaused)
+    }
+
+    /// The output holds the store's callback; that must not keep the store alive
+    @Test func outputDoesNotKeepStoreAlive() {
+        let output = FakeListenAudioOutput()
+        weak var weakStore: ListenStore?
+
+        do {
+            let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
+            weakStore = store
+        }
+
+        #expect(weakStore == nil)
     }
 }

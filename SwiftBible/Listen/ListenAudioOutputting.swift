@@ -15,6 +15,9 @@ protocol ListenAudioOutputting: AnyObject {
     /// How many source samples have played?
     var playedSampleCount: Int { get }
 
+    /// What should we do when the system requests a pause?
+    var onSystemPause: (() -> Void)? { get set }
+
     /// Begin playing
     func start() throws
 
