@@ -14,24 +14,20 @@ struct SettingsReaderView: View {
     /// Read appEnvironment.preferencesStore environment value from current view environment
     @Environment(PreferencesStore.self) private var preferencesStore: PreferencesStore
 
-    /// Hardcoded for now
-    @State private var readerSettingsListenModeEnabled: Bool = false
-
     /// Main body
     var body: some View {
         @Bindable var prefStore = preferencesStore
         List {
             // Listen Mode
             Section {
-                Toggle(isOn: $readerSettingsListenModeEnabled,
+                Toggle(isOn: $prefStore.showListenMode,
                        label: {
                     Text("Show Listen Mode")
                 })
-                .disabled(true)
             } header: {
                 Text("Listen Mode")
             } footer: {
-                Text("Coming soon.")
+                Text("When enabled, tap the waveform icon while reading to listen to the Bible spoken aloud.")
                     .font(.footnote)
             }
 
