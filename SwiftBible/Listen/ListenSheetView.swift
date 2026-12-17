@@ -26,10 +26,24 @@ struct ListenSheetView: View {
     /// for sheet close button / dismiss after selection
     @Environment(\.dismiss) private var dismissSheet
 
+    /// Is SwiftBible foregrounded?
+    @Environment(\.scenePhase) private var scenePhase
+
     // MARK: Properties (Private)
 
     /// Did playback fail?
     @State private var didPlayFail: Bool = false
+
+    /// Do we need the user to confirm the download first?
+    @State private var showDownloadConfirmation: Bool = false
+
+    /// How large is the download we need to make?
+    @State private var downloadSizeBytes: Int64?
+
+    private var formattedDownloadSize: String {
+        ByteCountFormatter.string(fromByteCount: downloadSizeBytes ?? 180_000_000, // fallback to ~180MB
+                                  countStyle: .file) // unit included
+    }
 
     /// Triggered on button tap
     @State private var triggerHaptic: Bool = false
@@ -135,7 +149,7 @@ struct ListenSheetView: View {
                     }
                 }
             }
-            // Error notices
+            // Error notice - failure
             .alert("Playback Failed",
                    isPresented: $didPlayFail,
                    presenting: currentFailure) { _ in
@@ -143,16 +157,37 @@ struct ListenSheetView: View {
             } message: { failure in
                 failureMessage(failure)
             }
-            // Alert trigger
+            // Error notice - Low Data Mode before download
+            .alert("Confirm Download", isPresented: $showDownloadConfirmation) {
+                Button("Cancel", role: .cancel) {
+                    listenStore.stop()
+                }
+                Button("Download Now") {
+                    listenStore.confirmDownload()
+                    startPlayback()
+                }
+            } message: {
+                let size = ListenModelInstaller.modelArchiveSize.formatted(.byteCount(style: .file))
+                Text("Low Data Mode is enabled for the current network connection. Would you like to download Listen voices (about \(size)) now?")
+            }
+            // Alert triggers
             .onChange(of: listenStore.state) { _, newValue in
                 if case .failed = newValue {
                     didPlayFail = true
+                } else if case .needsConstrainedDownloadConfirmation = newValue {
+                    showDownloadConfirmation = true
                 }
             }
             // ReaderStore selection change trigger
             .onChange(of: readerStore.selectedPassageKey) { _, newValue in
                 guard let newValue else { return }
                 listenStore.readerSelected(newValue)
+            }
+            // App is closed
+            .onChange(of: scenePhase) {
+                if scenePhase != .active {
+                    listenStore.pause()
+                }
             }
             // Push voice/rate preferences into ListenStore
             .task {
@@ -217,15 +252,20 @@ struct ListenSheetView: View {
             isRatePopoverPresented = true
         } label: {
             Label(title,
-                  systemImage: prefStore.listenRate != 1
+                  systemImage: (prefStore.listenRate * 10).rounded() / 10 != 1 // round to .1
                   ? "gauge.with.needle.fill"
                   : "gauge.with.needle")
             .actionLabelStyle(iconSize: frameSize18 * 1.25, frameSize: max(32, frameSize26))
         }
         .popover(isPresented: $isRatePopoverPresented) {
+            let percent = prefStore.listenRate.formatted(.percent.precision(.fractionLength(0)))
+
             VStack(spacing: 12) {
+                // Speaking Rate
                 Text(title)
                     .font(.headline)
+
+                // Slider
                 Slider(value: $prefStore.listenRate,
                        in: ListenAudioOutput.rateRange,
                        step: 0.1) {
@@ -235,7 +275,10 @@ struct ListenSheetView: View {
                 } maximumValueLabel: {
                     Image(systemName: "hare")
                 }
-                Text(prefStore.listenRate, format: .number.precision(.fractionLength(1)))
+                .accessibilityValue(percent)
+
+                // Value
+                Text(percent)
                     .font(.subheadline)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

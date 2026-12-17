@@ -19,6 +19,9 @@ nonisolated struct ListenModelInstaller {
     /// Fixed model archive version to download from GitHub
     static let modelArchiveURL: URL = URL(string:"https://github.com/gradium-ai/xn-ptts/releases/download/v0.7.1/phonon-31m-en-coreml.zip")!
 
+    /// Fixed model archive size (bytes) for v0.7.1 from GH link
+    static let modelArchiveSize: Int64 = 137_300_950
+
     /// Estimated model size when downloading (zip + extract) in bytes;
     /// used to enforce free disk space check before downloading
     static let modelEstimatedTotalDownloadSize: Int = 500_000_000
