@@ -35,6 +35,10 @@ struct PassagePickerSheetView: View {
     /// Which list is showing (segmented picker)
     @State private var mode: Mode = .books
 
+    /// Has the translations list been shown yet? Builds it on first switch instead of at open,
+    /// which takes it off the sheet's presentation path
+    @State private var hasShownTranslations = false
+
     /// Book whose chapter grid is currently expanded (only one at a time)
     @State private var expandedBookID: Book.ID?
 
@@ -76,11 +80,19 @@ struct PassagePickerSheetView: View {
         NavigationStack {
             // Keep both lists alive and toggle visibility instead of switching views
             // Swapping Lists rebuilt the hierarchy mid-animation and snapped the segmented picker
+            // Translations list joins on first switch, then stays alive like the books list
             ZStack {
                 booksListView
                     .modeVisibility(mode == .books)
-                translationsListView
-                    .modeVisibility(mode == .translations)
+                if hasShownTranslations || mode == .translations {
+                    translationsListView
+                        .modeVisibility(mode == .translations)
+                }
+            }
+            .onChange(of: mode) {
+                if mode == .translations {
+                    hasShownTranslations = true
+                }
             }
             .font(readerTheme.font(.body))
             .navigationBarTitleDisplayMode(.inline)
