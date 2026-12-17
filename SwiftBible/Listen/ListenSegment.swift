@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import OSLog
 
 // MARK: - Listen Mode Segments
 
@@ -20,6 +21,8 @@ nonisolated struct ListenSegment: Equatable {
 
 nonisolated extension RenderedPassage {
 
+    private static let logger = Logger(subsystem: "SwiftBible", category: "RenderedPassage")
+
     /// Split the passage into spoken segments in reading order
     ///
     /// - Consecutive text runs sharing a verse range = one segment (disregard paragraph breaks)
@@ -32,7 +35,11 @@ nonisolated extension RenderedPassage {
         var hasCurrentSegment = false
 
         func finishSegment() {
-            let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = currentText
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                // fix model reading hyphen pause-breaks as two-word pairs i.e. "the darkness–as I saw it– ..."
+                .replacingOccurrences(of: "—", with: "; ")
+//            Self.logger.debug("\(trimmed)")
             if hasCurrentSegment, !trimmed.isEmpty {
                 segments.append(ListenSegment(verseRange: currentVerseRange, text: trimmed))
             }
