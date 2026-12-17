@@ -165,6 +165,20 @@ final class ReaderStore {
         || self.selectedBook != self.books.last
     }
 
+    /// disable if we are loading OR at start of Bible
+    /// - Dont check passageLoadState right now as we want to be able to quickly tap the button while loading
+    var isPrevNavigationDisabled: Bool {
+        self.loadState != .loaded //  || readerStore.passageLoadState != .loaded
+        || !self.previousAdjacentChapterExists
+    }
+
+    /// disable if we are loading OR at end of Bible
+    /// - Dont check passageLoadState right now as we want to be able to quickly tap the button while loading
+    var isNextNavigationDisabled: Bool {
+        self.loadState != .loaded //  || readerStore.passageLoadState != .loaded
+        || !self.nextAdjacentChapterExists
+    }
+
     // MARK: Properties (Private)
 
     /// Authority for all cached/loaded Passages

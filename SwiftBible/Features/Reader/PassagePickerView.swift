@@ -27,20 +27,6 @@ struct PassagePickerView: View {
 
     // MARK: Properties (Private, Computed)
 
-    /// disable if we are loading OR at start of Bible
-    /// - Dont check passageLoadState right now as we want to be able to quickly tap the button while loading
-    private var isPrevNavigationDisabled: Bool {
-        readerStore.loadState != .loaded //  || readerStore.passageLoadState != .loaded
-        || !readerStore.previousAdjacentChapterExists
-    }
-
-    /// disable if we are loading OR at end of Bible
-    /// - Dont check passageLoadState right now as we want to be able to quickly tap the button while loading
-    private var isNextNavigationDisabled: Bool {
-        readerStore.loadState != .loaded //  || readerStore.passageLoadState != .loaded
-        || !readerStore.nextAdjacentChapterExists
-    }
-
     // MARK: Properties (Sheet)
 
     /// Is the book/translation picker sheet showing? Owned by ContentView
@@ -68,8 +54,8 @@ struct PassagePickerView: View {
     private static let chevronSymbolBaseSize: CGFloat = 20
     private static let labelFontBaseSize: CGFloat = 14
 
-    @ScaledMetric(relativeTo: .body) private var scaledChevronSymbolSize = PassagePickerView.chevronSymbolBaseSize
-    @ScaledMetric(relativeTo: .body) private var scaledLabelFontSize = PassagePickerView.labelFontBaseSize
+    @ScaledMetric(relativeTo: .body) private var scaledChevronSymbolSize = Self.chevronSymbolBaseSize
+    @ScaledMetric(relativeTo: .body) private var scaledLabelFontSize = Self.labelFontBaseSize
 
     /// Previous/next chevron symbol size
     private var chevronSymbolSize: CGFloat {
@@ -104,8 +90,8 @@ struct PassagePickerView: View {
             }
             .accessibilityLabel("Previous Chapter")
             .accessibilityShowsLargeContentViewer()
-            .disabled(isPrevNavigationDisabled)
-            .opacity(isPrevNavigationDisabled ? 0.35 : 1)
+            .disabled(readerStore.isPrevNavigationDisabled)
+            .opacity(readerStore.isPrevNavigationDisabled ? 0.35 : 1)
             // trigger slight haptic feedback on tap
             .sensoryFeedback(.selection, trigger: triggerHaptic)
             // if passage label overlaps the frame, chevron gets the tap
@@ -142,8 +128,8 @@ struct PassagePickerView: View {
             }
             .accessibilityLabel("Next Chapter")
             .accessibilityShowsLargeContentViewer()
-            .disabled(isNextNavigationDisabled)
-            .opacity(isNextNavigationDisabled ? 0.35 : 1)
+            .disabled(readerStore.isNextNavigationDisabled)
+            .opacity(readerStore.isNextNavigationDisabled ? 0.35 : 1)
             // trigger slight haptic feedback on tap
             .sensoryFeedback(.selection, trigger: triggerHaptic)
             // if passage label overlaps the frame, chevron gets the tap

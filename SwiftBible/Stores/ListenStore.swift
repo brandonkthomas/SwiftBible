@@ -70,6 +70,20 @@ final class ListenStore {
     /// How many seconds are remaining in the current timeline (if any)?
     private(set) var secondsLeft: TimeInterval?
 
+    /// 0...1 playback progress through the whole passage. nil when there's no estimate yet
+    var progress: Double? {
+        guard let secondsLeft else { return nil }
+
+        let rate = Double(output.rate)
+        guard rate > 0 else { return nil }
+
+        let elapsed = Double(output.playedSampleCount) / Double(ListenTimeline.sampleRate) / rate
+        let total = elapsed + secondsLeft
+        guard total > 0 else { return nil }
+
+        return min(max(elapsed / total, 0), 1)
+    }
+
     /// How many segments do we have?
     private var segments: [ListenSegment] = []
 
