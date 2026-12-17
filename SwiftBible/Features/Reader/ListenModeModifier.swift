@@ -24,13 +24,13 @@ struct ListenModeModifier: ViewModifier {
     // MARK: Properties (Private, Environment)
 
     /// Read appEnvironment.readerStore environment value from current view environment
-    ///
-    /// Don't need "\." here because this is a type-based lookup for an observable instance
-    /// placed into the environment: .environment(readerStore))
     @Environment(ReaderStore.self) private var readerStore: ReaderStore
 
-    /// for sheet close button / dismiss after selection
-    @Environment(\.dismiss) private var dismissListenModeSheet
+    /// Read appEnvironment.listenStore environment value from current view environment
+    @Environment(ListenStore.self) private var listenStore: ListenStore
+
+    /// Read appEnvironment.preferencesStore environment value from current view environment
+    @Environment(PreferencesStore.self) private var preferencesStore: PreferencesStore
 
     // MARK: Properties (Private, Constants)
 
@@ -40,15 +40,12 @@ struct ListenModeModifier: ViewModifier {
 
     /// Apply left/right overlays to the parent view
     func body(content: Content) -> some View {
-        // TODO: Listen Mode
-        // Similar to accessibility feature "Speak Selection"
-        // Auto-scroll and realtime word/line highlight
-        // Show small sheet w/ play/pause, pacing, auto-advance chapter, voice
-        // Allow disabling in Settings > Reader > Show Listen Mode
-
+        // Listen Mode
+        // - Auto-scroll and realtime word/line highlight
+        // - Show small sheet w/ play/pause, pacing, auto-advance chapter, voice
         content
             .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: nil) {
-                if readerStore.loadState == .loaded {
+                if readerStore.loadState == .loaded && preferencesStore.showListenMode {
                     Button {
                         isListenModeSheetPresented = true
                     } label: {
@@ -72,41 +69,15 @@ struct ListenModeModifier: ViewModifier {
                     )
                 }
             }
-            .sheet(isPresented: $isListenModeSheetPresented, content: {
-                NavigationStack {
-        //                            Button {
-        //
-        //                            } label: {
-        //                                Label("Play", systemImage: "play.fill")
-        //                                    .labelStyle(.iconOnly)
-        //                                    .frame(width: 80, height: 80)
-        //                                    .foregroundStyle(Color.primary)
-        ////                                    .imageScale(.large)
-        //                                    .font(.system(size: 32))
-        //                            }
-        //                                .buttonStyle(.automatic)
-        //                                .glassEffect(.clear.interactive(), in: .circle)
-        //                                .frame(width: 80, height: 80)
-
-                    ContentUnavailableView(
-                        "Listen",
-                        systemImage: "waveform",
-                        description: Text("Coming soon.")
-                    )
-                        .navigationTitle("") // "Listen"
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button(role: .close) {
-                                    isListenModeSheetPresented = false
-                                }
-                            }
-                        }
+            .sheet(
+                isPresented: $isListenModeSheetPresented,
+                onDismiss: {
+                    listenStore.stop()
+                },
+                content: {
+                    ListenSheetView()
                 }
-                .presentationDetents([.fraction(0.35)])
-                .presentationDragIndicator(.visible)
-                .presentationBackgroundInteraction(.enabled)
-            })
+            )
     }
 }
 

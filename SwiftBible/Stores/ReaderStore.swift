@@ -43,6 +43,16 @@ final class ReaderStore {
     var selectedVerses: ClosedRange<Int>?
 
     var selectedPassage: Passage?
+    var selectedPassageKey: BiblePassageKey? {
+        guard let selectedTranslation,
+              let selectedBook,
+              let selectedChapter else {
+            return nil
+        }
+        return BiblePassageKey(translationID: selectedTranslation.id,
+                               bookCode: selectedBook.code,
+                               chapter: selectedChapter.number)
+    }
     var selectedRenderedPassage: RenderedPassage?
 
     // MARK: Properties (Computed, Collections)
@@ -375,8 +385,7 @@ final class ReaderStore {
         self.passageLoadState = .loading
 
         do {
-            // Try to retrieve passage HTML + parse into SwiftBible.Passage + mark result as
-            //   selected
+            // Try to retrieve passage HTML + parse into SwiftBible.Passage + mark result as selected
             // We need to request cache results first via passageStore
             let key = BiblePassageKey(translationID: selectedReference.translationID,
                                       bookCode: selectedReference.bookCode,

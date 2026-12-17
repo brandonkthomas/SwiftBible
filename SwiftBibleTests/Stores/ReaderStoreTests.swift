@@ -609,6 +609,32 @@ struct ReaderStoreTests {
         #expect(store.selectedVerses == nil)
     }
 
+    // MARK: Listen Mode (step 17a)
+
+    /// Nothing selected yet: there is no passage for Listen Mode to read
+    @Test func selectedPassageKeyIsNilBeforeLoading() {
+        #expect(readerStore().selectedPassageKey == nil)
+    }
+
+    /// The key names the selected translation, book and chapter, and follows a chapter change
+    /// (`ListenStore.readerSelected(_:)` compares it with the passage being read)
+    @Test func selectedPassageKeyFollowsSelection() async throws {
+        let store = readerStore()
+        await store.loadTranslationsAndBooks(languageTag: "en")
+        let translation = try #require(store.selectedTranslation)
+        let book = try #require(store.selectedBook)
+
+        #expect(store.selectedPassageKey == BiblePassageKey(translationID: translation.id,
+                                                            bookCode: book.code,
+                                                            chapter: 1))
+
+        store.selectedChapter = try #require(book.chapters.first { $0.number == 2 })
+
+        #expect(store.selectedPassageKey == BiblePassageKey(translationID: translation.id,
+                                                            bookCode: book.code,
+                                                            chapter: 2))
+    }
+
     // MARK: Functions (Private)
 
     private func readerStore(

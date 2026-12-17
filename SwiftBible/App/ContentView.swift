@@ -111,9 +111,7 @@ struct ContentView: View {
         TabView(selection: selectedTabBinding) {
             Tab("Read", systemImage: "book", value: CurrentTab.read) {
                 ReaderView()
-                // TODO: Listen Mode (v1.1)
-                // TODO: move to ViewModifier
-                    //.listenModeButton(isTabBarExpanded: isTabBarExpanded)
+                    .listenModeButton(isTabBarExpanded: isTabBarExpanded)
             }
             Tab("Saved", systemImage: "bookmark", value: CurrentTab.saved) {
                 LibraryView(onShowInReader: { selectedTab = .read })
