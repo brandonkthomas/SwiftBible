@@ -33,6 +33,9 @@ struct ReaderPassageView: View {
     /// placed into the environment: .environment(readerStore))
     @Environment(ReaderStore.self) private var readerStore: ReaderStore
 
+    /// Read appEnvironment.listenStore environment value from current view environment
+    @Environment(ListenStore.self) private var listenStore: ListenStore
+
     /// Read appEnvironment.bibleCatalogStore environment value from current view environment
     ///
     /// Required for AnnotationEditorSheetView
@@ -84,6 +87,17 @@ struct ReaderPassageView: View {
     /// Keep track of which verses are being deselected (so highlight remove renderer can paint deltas)
     @State private var fadingVerses: ClosedRange<Int>?
 
+    // MARK: Properties (Listen Mode Outline, Private)
+
+    /// Verses whose Listen Mode outline is fading in (mirrors listenStore.currentVerseRange)
+    @State private var speakingVerses: ClosedRange<Int>?
+
+    /// Verses whose Listen Mode outline is fading out
+    @State private var fadingSpeakingVerses: ClosedRange<Int>?
+
+    /// Cross-fade progress for the Listen Mode outline (0 = previous verses, 1 = current verses)
+    @State private var speakingProgress: CGFloat = 1
+
     // MARK: Views
 
     /// Reader view
@@ -106,6 +120,8 @@ struct ReaderPassageView: View {
                             let verseSpan = paragraphs[paragraphIndex].verseSpan
                             let revealing = Self.overlap(revealingVerses, with: verseSpan)
                             let fading = Self.overlap(fadingVerses, with: verseSpan)
+                            let speaking = Self.overlap(speakingVerses, with: verseSpan)
+                            let fadingSpeaking = Self.overlap(fadingSpeakingVerses, with: verseSpan)
 
                             ReaderPassageParagraphText(
                                 paragraph: paragraphs[paragraphIndex],
@@ -115,6 +131,8 @@ struct ReaderPassageView: View {
                                 revealingVerses: revealing,
                                 fadingVerses: fading,
                                 annotatedVerses: readerStore.passageVersesWithTextAnnotations,
+                                activelySpeakingVerses: speaking,
+                                fadingSpeakingVerses: fadingSpeaking,
                                 // only the tapped paragraph gets an origin;
                                 // others get fallback origin rect calculation
                                 tapOrigin: revealing != nil && tappedParagraphIndex == paragraphIndex
@@ -124,6 +142,8 @@ struct ReaderPassageView: View {
                                 //   redraws the paragraphs it touches
                                 progress: revealing != nil ? revealProgress : 1,
                                 fadeProgress: fading != nil ? fadeProgress : 0,
+                                // constant unless this paragraph's outline is cross-fading
+                                speakingProgress: fadingSpeaking != nil || speaking != nil ? speakingProgress : 1,
                                 persistedHighlights: readerStore.passageHighlightColors)
                                 .equatable()
                                 // the renderer's highlights are drawn only, so VoiceOver can't detect them
@@ -177,6 +197,10 @@ struct ReaderPassageView: View {
                 } else {
                     revealExternalSelection(scrollProxy: scrollProxy)
                 }
+            }
+            // Cross-fade the Listen Mode outline from the previous verses to the current ones
+            .onChange(of: listenStore.currentVerseRange, initial: true) { _, newRange in
+                crossFadeSpeakingVerses(to: newRange)
             }
             // passage view is rebuilt on every open, so this is the main path for external selections
             .onAppear {
@@ -430,6 +454,27 @@ struct ReaderPassageView: View {
         }
     }
 
+    /// Fades the Listen Mode outline out of the previous verses and into the new ones
+    private func crossFadeSpeakingVerses(to newRange: ClosedRange<Int>?) {
+        guard newRange != speakingVerses else {
+            return
+        }
+
+        let outgoing = speakingVerses
+        fadingSpeakingVerses = outgoing
+        speakingVerses = newRange
+        speakingProgress = 0
+
+        withAnimation(.easeInOut(duration: 0.15)) {
+            speakingProgress = 1
+        } completion: {
+            // a newer cross-fade may have started; only clear the outline this one faded out
+            if fadingSpeakingVerses == outgoing {
+                fadingSpeakingVerses = nil
+            }
+        }
+    }
+
     /// Tap areas for the collapsed footnote markers in a paragraph, in the overlay's coordinates
     ///
     /// Each area ends at the marker run's right edge (the "† " run ends where the next verse label
@@ -484,9 +529,12 @@ private struct ReaderPassageParagraphText: View, Equatable {
     let revealingVerses: ClosedRange<Int>?
     let fadingVerses: ClosedRange<Int>?
     let annotatedVerses: Set<Int>
+    let activelySpeakingVerses: ClosedRange<Int>?
+    let fadingSpeakingVerses: ClosedRange<Int>?
     let tapOrigin: CGPoint?
     let progress: CGFloat
     let fadeProgress: CGFloat
+    let speakingProgress: CGFloat
     let persistedHighlights: [Int: VerseAnnotationHighlightColor]
 
     var body: some View {
@@ -502,9 +550,12 @@ private struct ReaderPassageParagraphText: View, Equatable {
                 revealingVerses: revealingVerses,
                 fadingVerses: fadingVerses,
                 annotatedVerses: annotatedVerses,
+                activelySpeakingVerses: activelySpeakingVerses,
+                fadingSpeakingVerses: fadingSpeakingVerses,
                 tapOrigin: tapOrigin,
                 progress: progress,
                 fadeProgress: fadeProgress,
+                speakingProgress: speakingProgress,
                 bookmarkColor: readerTheme.backgroundColor,
                 persistedHighlights: persistedHighlights))
     }

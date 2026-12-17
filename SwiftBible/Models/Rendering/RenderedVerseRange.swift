@@ -30,6 +30,11 @@ nonisolated struct RenderedVerseRange: Identifiable, Equatable, Hashable {
         }
         return "\(startVerse)\(end)"
     }
+    
+    /// startVerse...endVerse, or startVerse...startVerse for a single verse
+    var closedRange: ClosedRange<Int> {
+        startVerse...(endVerse ?? startVerse)
+    }
 
     // MARK: Init
 

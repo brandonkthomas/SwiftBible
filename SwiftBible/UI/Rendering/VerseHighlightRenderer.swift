@@ -28,6 +28,14 @@ struct VerseHighlightRenderer: TextRenderer {
     @AnimatableIgnored // this is not animated
     var annotatedVerses: Set<Int> = []
 
+    /// Which verses are being read aloud by Listen module right now (if any)?
+    @AnimatableIgnored
+    var activelySpeakingVerses: ClosedRange<Int>?
+
+    /// Which verses were read aloud just before the current ones? (outline fades out)
+    @AnimatableIgnored
+    var fadingSpeakingVerses: ClosedRange<Int>? = nil
+
     /// Where on the screen was this tap positioned?
     @AnimatableIgnored // this is not animated
     let tapOrigin: CGPoint?
@@ -37,6 +45,9 @@ struct VerseHighlightRenderer: TextRenderer {
 
     /// Progress for fading-out highlights on deselection
     var fadeProgress: CGFloat
+
+    /// Cross-fade progress between fadingSpeakingVerses (out) and activelySpeakingVerses (in)
+    var speakingProgress: CGFloat = 1
 
     /// What's our current configured theme?
     @AnimatableIgnored
@@ -104,13 +115,26 @@ struct VerseHighlightRenderer: TextRenderer {
                                                 height: 2*r))
         }
 
+        // Outline around the verses being read aloud, unioned across every segment
+        // so touching segments merge into one shape instead of overlapping strokes
+        var speakingOutline = Path()
+        var fadingSpeakingOutline = Path()
+
         // Text.Layout is a collection of lines; each line is a collection of runs
+        // 1. Backgrounds for ALL lines first, so the outline + glyphs always sit above every fill
         for line in layout {
-            // 1. Backgrounds: one rounded rect per verse segment on this line
+            // One rounded rect per verse segment on this line
             for segment in segments(in: line) {
                 let number = segment.number
                 let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .path(in: segment.rect)
+
+                if activelySpeakingVerses?.contains(number) == true {
+                    speakingOutline = speakingOutline.union(shape)
+                }
+                if fadingSpeakingVerses?.contains(number) == true {
+                    fadingSpeakingOutline = fadingSpeakingOutline.union(shape)
+                }
 
                 // persisted layer as base so that selections still draw over top
                 if let highlightColor = persistedHighlights[number] {
@@ -135,8 +159,27 @@ struct VerseHighlightRenderer: TextRenderer {
                     ctx.fill(shape, with: .color(.readerVerseSelection.opacity(fadeProgress)))
                 }
             }
+        }
 
-            // 2. Glyphs drawn after all backgrounds so no fill covers text
+        // 2. Listen Mode outline
+        // - Above fills (not hidden by highlights)
+        // - below glyphs (never crosses text)
+        // - zero-length dashes & round caps render as dots
+        // - cross-fade: previous verses fade out while current verses fade in
+        let speakingStyle = StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0, 4])
+        if !fadingSpeakingOutline.isEmpty {
+            ctx.stroke(fadingSpeakingOutline,
+                       with: .color(.accentColor.opacity(opacity * (1 - speakingProgress))),
+                       style: speakingStyle)
+        }
+        if !speakingOutline.isEmpty {
+            ctx.stroke(speakingOutline,
+                       with: .color(.accentColor.opacity(opacity * speakingProgress)),
+                       style: speakingStyle)
+        }
+
+        // 3. Glyphs drawn after all backgrounds so no fill covers text
+        for line in layout {
             for run in line {
                 // Does this run carry our custom annotation label attribute?
                 if let annotatedNumber = run[VerseLabelAttribute.self]?.number,

@@ -65,7 +65,7 @@ final class ListenStore {
     private let pollInterval: Duration
 
     /// What is the current verse that we're reading, if anything? (also nil for titles)
-    private(set) var currentVerse: Int?
+    private(set) var currentVerseRange: ClosedRange<Int>?
 
     /// How many seconds are remaining in the current timeline (if any)?
     private(set) var secondsLeft: TimeInterval?
@@ -299,7 +299,7 @@ final class ListenStore {
         positionTask?.cancel()
         output.stop()
 
-        currentVerse = nil
+        currentVerseRange = nil
         timeline = ListenTimeline()
         secondsLeft = nil
         segments = []
@@ -334,7 +334,7 @@ final class ListenStore {
 
         // current verse
         let segment = timeline.segment(atSample: playedSampleCount)
-        self.currentVerse = segment?.verseRange?.startVerse
+        self.currentVerseRange = segment?.verseRange?.closedRange
 
         // seconds remaining
         let synthesizedSegmentCount = timeline.segmentStarts.count
