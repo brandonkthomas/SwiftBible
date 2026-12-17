@@ -17,6 +17,7 @@ final class ListenStore {
     /// Current state (idle/playing/paused)
     private(set) var state: State = .idle
     enum State: Equatable {
+        /// Double = percent completion
         case downloading(Double)
         case needsConstrainedDownloadConfirmation
         case preparing
@@ -31,6 +32,8 @@ final class ListenStore {
     enum ListenFailure: Equatable {
         /// Model download failure
         case downloadFailed
+        /// Model requires more storage space
+        case needsFreeStorageSpace
         /// Cannot download model due to being offline
         case offline
         /// Model load failure
@@ -137,6 +140,16 @@ final class ListenStore {
                     // ensure that we haven't been cancelled
                     guard !Task.isCancelled else { return }
 
+                    // before downloading, make sure we have enough space
+                    guard model.hasSpaceToInstall else {
+                        // ensure that we haven't been cancelled
+                        if !Task.isCancelled {
+                            stop()
+                            state = .failed(.needsFreeStorageSpace)
+                        }
+                        return
+                    }
+
                     // before downloading, if we're in low data mode, ask user for permission
                     // until they agree
                     if networkStatus.isInLowDataMode && !self.constrainedDownloadWasConfirmed {
@@ -148,7 +161,7 @@ final class ListenStore {
                         return
                     }
 
-                    // we're online; begin download attempt
+                    // we're online + accepted low data + have enough space; begin download attempt
                     state = .downloading(0)
 
                     do {

@@ -45,4 +45,13 @@ struct PhononListenModelTests {
 
         #expect(models.map(\.isInstalled) == [true, false])
     }
+
+    // MARK: Step 14f
+
+    /// The zip (137,300,950 bytes) and the extracted model (325 MB) are on disk together during
+    /// install, so the required space covers both. Compared in bytes, the unit of
+    /// `volumeAvailableCapacityForImportantUsage`: a size written in MB (500) fails here
+    @Test func requiredSpaceCoversDownloadAndInstall() {
+        #expect(ListenModelInstaller.modelEstimatedTotalDownloadSize >= 137_300_950 + 325_000_000)
+    }
 }

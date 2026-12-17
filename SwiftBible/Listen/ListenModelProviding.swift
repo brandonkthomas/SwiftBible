@@ -12,6 +12,9 @@ protocol ListenModelProviding {
     /// Is the Phonon model installed?
     var isInstalled: Bool { get }
 
+    /// Do we have enough space to install the model?
+    var hasSpaceToInstall: Bool { get }
+
     /// Install the Phonon model
     func install(progress: @escaping @Sendable (Double) -> Void) async throws
 
