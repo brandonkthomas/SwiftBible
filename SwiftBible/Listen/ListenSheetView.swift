@@ -70,6 +70,11 @@ struct ListenSheetView: View {
                     didPlayFail = true
                 }
             }
+            // ReaderStore selection change trigger
+            .onChange(of: readerStore.selectedPassageKey) { _, newValue in
+                guard let newValue else { return }
+                listenStore.readerSelected(newValue)
+            }
         }
         .presentationDetents([.fraction(0.35)])
         .presentationDragIndicator(.visible)
