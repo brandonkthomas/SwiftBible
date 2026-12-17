@@ -984,7 +984,7 @@ struct PreferencesStoreTests {
 
     // MARK: Listen Mode (step 13a)
 
-    /// Fresh install: Listen Mode shown, Martha, normal speed
+    /// Fresh install: Listen Mode shown, Heath, normal speed
     @Test func listenDefaults() throws {
         let suiteName = UUID().uuidString
         defer { UserDefaults().removePersistentDomain(forName: suiteName) }
@@ -993,7 +993,7 @@ struct PreferencesStoreTests {
         let store = PreferencesStore(userDefaults: userDefaults)
 
         #expect(store.showListenMode)
-        #expect(store.listenVoice == .martha)
+        #expect(store.listenVoice == .heath)
         #expect(store.listenRate == 1)
     }
 
@@ -1014,7 +1014,7 @@ struct PreferencesStoreTests {
         #expect(secondStore.listenRate == 1.25)
     }
 
-    /// A voice this version doesn't bundle falls back to Martha; a saved rate outside
+    /// A voice this version doesn't bundle falls back to Heath; a saved rate outside
     /// `ListenAudioOutput.rateRange` is pulled to the nearest end
     @Test func invalidListenSettingsFallBack() throws {
         let suiteName = UUID().uuidString
@@ -1025,7 +1025,7 @@ struct PreferencesStoreTests {
 
         let store = PreferencesStore(userDefaults: userDefaults)
 
-        #expect(store.listenVoice == .martha)
+        #expect(store.listenVoice == .heath)
         #expect(store.listenRate == 2)
     }
 
