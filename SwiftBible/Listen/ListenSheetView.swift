@@ -17,6 +17,9 @@ struct ListenSheetView: View {
     /// Read appEnvironment.listenStore environment value from current view environment
     @Environment(ListenStore.self) private var listenStore: ListenStore
 
+    /// Read appEnvironment.preferencesStore environment value from current view environment
+    @Environment(PreferencesStore.self) private var preferencesStore: PreferencesStore
+
     /// What's our current configured theme?
     @Environment(\.readerTheme) private var readerTheme
 
@@ -27,6 +30,17 @@ struct ListenSheetView: View {
 
     /// Did playback fail?
     @State private var didPlayFail: Bool = false
+
+    /// Triggered on button tap
+    @State private var triggerHaptic: Bool = false
+
+    /// Auto-advance to the next chapter when playback finishes (test value, not yet persisted)
+    @State private var isAutoAdvanceEnabled: Bool = true
+
+    /// Speaking rate popover visibility
+    @State private var isRatePopoverPresented: Bool = false
+
+    // MARK: Element Sizes
 
     private static let chevronSymbolBaseSize: CGFloat = 28
     private static let labelFontBaseSize: CGFloat = 16
@@ -48,8 +62,9 @@ struct ListenSheetView: View {
         ScaledMetricLimit.capped(scaledLabelFontSize2, base: Self.labelFontBaseSize2)
     }
 
-    /// Triggered on button tap
-    @State var triggerHaptic: Bool = false
+    @ScaledMetric(relativeTo: .body) private var frameSize18: CGFloat = 18
+    @ScaledMetric(relativeTo: .body) private var frameSize26: CGFloat = 26
+    @ScaledMetric(relativeTo: .body) private var frameSize32: CGFloat = 32
 
     // MARK: Views
 
@@ -99,7 +114,16 @@ struct ListenSheetView: View {
                     }
                     .font(readerTheme.font(fixedSize: labelFontSize2, weight: .regular))
                 }
+
+                // Actions
+                HStack(spacing: 32) {
+                    autoAdvanceMenu
+                    voiceMenu
+                    rateButton
+                }
             }
+            // Monochrome accent (menu labels, checkmarks, progress ring)
+            .tint(.primary)
             // Title
             .navigationTitle("Listen")
             .navigationBarTitleDisplayMode(.inline)
@@ -130,12 +154,103 @@ struct ListenSheetView: View {
                 guard let newValue else { return }
                 listenStore.readerSelected(newValue)
             }
+            // Push voice/rate preferences into ListenStore
+            .task {
+                listenStore.setVoice(preferencesStore.listenVoice)
+                listenStore.setRate(preferencesStore.listenRate)
+            }
+            .onChange(of: preferencesStore.listenVoice) { _, newValue in
+                listenStore.setVoice(newValue)
+            }
+            .onChange(of: preferencesStore.listenRate) { _, newValue in
+                listenStore.setRate(newValue)
+            }
         }
         // Sheet
         .presentationDetents([.fraction(0.35)])
         .presentationDragIndicator(.visible)
         .presentationBackground(Color(.systemBackground)) // no glass
         .presentationBackgroundInteraction(.enabled)
+    }
+
+    // MARK: Views (Actions)
+
+    private var autoAdvanceMenu: some View {
+        let title: LocalizedStringKey = "Auto-Advance Chapter"
+        return Menu {
+            // Toggles (not an inline Picker) so the Section header renders as the menu title
+            Section(title) {
+                Toggle("On", isOn: selectionBinding($isAutoAdvanceEnabled, equals: true))
+                Toggle("Off", isOn: selectionBinding($isAutoAdvanceEnabled, equals: false))
+            }
+        } label: {
+            Label(title,
+                  systemImage: isAutoAdvanceEnabled
+                  ? "arrowshape.bounce.forward.fill"
+                  : "arrowshape.bounce.forward")
+            .actionLabelStyle(iconSize: frameSize18 * 1.25, frameSize: max(32, frameSize26))
+        }
+    }
+
+    private var voiceMenu: some View {
+        @Bindable var prefStore = preferencesStore
+        let title: LocalizedStringKey = "Voice"
+        return Menu {
+            Section(title) {
+                ForEach(ListenVoice.allCases) { voice in
+                    Toggle(isOn: selectionBinding($prefStore.listenVoice, equals: voice)) {
+                        Text(verbatim: voice.rawValue)
+                    }
+                }
+            }
+        } label: {
+            Label(title, systemImage: "person.wave.2")
+                .actionLabelStyle(iconSize: frameSize18 * 1.25, frameSize: max(32, frameSize26))
+        }
+    }
+
+    /// Menus can't host a Slider, so the rate control lives in a popover
+    private var rateButton: some View {
+        @Bindable var prefStore = preferencesStore
+        let title: LocalizedStringKey = "Speaking Rate"
+        return Button {
+            isRatePopoverPresented = true
+        } label: {
+            Label(title,
+                  systemImage: prefStore.listenRate != 1
+                  ? "gauge.with.needle.fill"
+                  : "gauge.with.needle")
+            .actionLabelStyle(iconSize: frameSize18 * 1.25, frameSize: max(32, frameSize26))
+        }
+        .popover(isPresented: $isRatePopoverPresented) {
+            VStack(spacing: 12) {
+                Text(title)
+                    .font(.headline)
+                Slider(value: $prefStore.listenRate,
+                       in: ListenAudioOutput.rateRange,
+                       step: 0.1) {
+                    Text(title)
+                } minimumValueLabel: {
+                    Image(systemName: "tortoise")
+                } maximumValueLabel: {
+                    Image(systemName: "hare")
+                }
+                Text(prefStore.listenRate, format: .number.precision(.fractionLength(1)))
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+            .frame(width: 260)
+            .tint(.primary)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    /// Bool binding that is on when `source == value`; turning it on selects `value`
+    private func selectionBinding<T: Equatable>(_ source: Binding<T>, equals value: T) -> Binding<Bool> {
+        Binding(get: { source.wrappedValue == value },
+                set: { isOn in if isOn { source.wrappedValue = value } })
     }
 
     // MARK: Views (Skip Buttons)
@@ -327,6 +442,17 @@ private struct ListenSheetProgressRingModifier: ViewModifier {
 }
 
 private extension View {
+    /// Shared icon-only style for the action row (32pt minimum circular touch target)
+    func actionLabelStyle(iconSize: CGFloat, frameSize: CGFloat) -> some View {
+        self
+            .labelStyle(.iconOnly)
+            .font(.system(size: iconSize))
+            .foregroundStyle(.primary)
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: frameSize, height: frameSize)
+            .contentShape(.circle)
+    }
+
     func listenSheetBigButtonLabelStyle() -> some View {
         modifier(ListenSheetBigButtonModifier())
     }
