@@ -48,9 +48,6 @@ struct ListenSheetView: View {
     /// Triggered on button tap
     @State private var triggerHaptic: Bool = false
 
-    /// Auto-advance to the next chapter when playback finishes (test value, not yet persisted)
-    @State private var isAutoAdvanceEnabled: Bool = true
-
     /// Speaking rate popover visibility
     @State private var isRatePopoverPresented: Bool = false
 
@@ -132,6 +129,7 @@ struct ListenSheetView: View {
                 // Actions
                 HStack(spacing: 32) {
                     autoAdvanceMenu
+                    autoScrollMenu
                     voiceMenu
                     rateButton
                 }
@@ -171,11 +169,17 @@ struct ListenSheetView: View {
                 Text("Low Data Mode is enabled for the current network connection. Would you like to download Listen voices (about \(size)) now?")
             }
             // Alert triggers
-            .onChange(of: listenStore.state) { _, newValue in
+            .onChange(of: listenStore.state) { oldValue, newValue in
                 if case .failed = newValue {
                     didPlayFail = true
                 } else if case .needsConstrainedDownloadConfirmation = newValue {
                     showDownloadConfirmation = true
+                } else if oldValue == .playing, newValue == .finished,
+                          preferencesStore.listenAutoAdvanceChapter == true {
+                    Task {
+                        await readerStore.selectAdjacentChapter(.next)
+                        startPlayback()
+                    }
                 }
             }
             // ReaderStore selection change trigger
@@ -211,18 +215,41 @@ struct ListenSheetView: View {
     // MARK: Views (Actions)
 
     private var autoAdvanceMenu: some View {
+        @Bindable var prefStore = preferencesStore
         let title: LocalizedStringKey = "Auto-Advance Chapter"
         return Menu {
             // Toggles (not an inline Picker) so the Section header renders as the menu title
             Section(title) {
-                Toggle("On", isOn: selectionBinding($isAutoAdvanceEnabled, equals: true))
-                Toggle("Off", isOn: selectionBinding($isAutoAdvanceEnabled, equals: false))
+                Toggle("On", isOn: selectionBinding($prefStore.listenAutoAdvanceChapter,
+                                                    equals: true))
+                Toggle("Off", isOn: selectionBinding($prefStore.listenAutoAdvanceChapter,
+                                                     equals: false))
             }
         } label: {
             Label(title,
-                  systemImage: isAutoAdvanceEnabled
+                  systemImage: prefStore.listenAutoAdvanceChapter
                   ? "arrowshape.bounce.forward.fill"
                   : "arrowshape.bounce.forward")
+            .actionLabelStyle(iconSize: frameSize18 * 1.25, frameSize: max(32, frameSize26))
+        }
+    }
+
+    private var autoScrollMenu: some View {
+        @Bindable var prefStore = preferencesStore
+        let title: LocalizedStringKey = "Auto-Scroll"
+        return Menu {
+            // Toggles (not an inline Picker) so the Section header renders as the menu title
+            Section(title) {
+                Toggle("On", isOn: selectionBinding($prefStore.listenAutoScroll,
+                                                    equals: true))
+                Toggle("Off", isOn: selectionBinding($prefStore.listenAutoScroll,
+                                                     equals: false))
+            }
+        } label: {
+            Label(title,
+                  systemImage: prefStore.listenAutoScroll
+                  ? "hand.draw.fill"
+                  : "hand.draw")
             .actionLabelStyle(iconSize: frameSize18 * 1.25, frameSize: max(32, frameSize26))
         }
     }

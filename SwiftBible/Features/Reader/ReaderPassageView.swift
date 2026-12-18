@@ -37,6 +37,9 @@ struct ReaderPassageView: View {
     /// Read appEnvironment.listenStore environment value from current view environment
     @Environment(ListenStore.self) private var listenStore: ListenStore
 
+    /// Read appEnvironment.preferencesStore environment value from current view environment
+    @Environment(PreferencesStore.self) private var preferencesStore: PreferencesStore
+
     /// Read appEnvironment.bibleCatalogStore environment value from current view environment
     ///
     /// Required for AnnotationEditorSheetView
@@ -215,7 +218,8 @@ struct ReaderPassageView: View {
                 // Also scroll the current view if needed
                 // Only when playing & we're not selecting something
                 //   & we haven't manually scrolled in the last 10 seconds
-                if listenStore.state == .playing,
+                if preferencesStore.listenAutoScroll == true,
+                   listenStore.state == .playing,
                    readerStore.selectedVerses == nil,
                    !listenAutoScrollPaused,
                    let newVerse = newRange?.lowerBound,
@@ -227,7 +231,8 @@ struct ReaderPassageView: View {
             }
             // prevent auto-scrollback for 10s after user manually interacts w/ the scrollview
             .onScrollPhaseChange { _, newPhase in
-                guard newPhase == .interacting else {
+                guard preferencesStore.listenAutoScroll == true,
+                      newPhase == .interacting else {
                     return
                 }
                 listenAutoScrollPaused = true

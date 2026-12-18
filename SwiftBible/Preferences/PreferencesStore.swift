@@ -55,6 +55,20 @@ final class PreferencesStore {
         }
     }
 
+    /// Whether to automatically move to next chapter when Listen finishes current one
+    var listenAutoAdvanceChapter: Bool = true {
+        didSet {
+            userDefaults.set(listenAutoAdvanceChapter, forKey: Self.listenAutoAdvanceChapterKey)
+        }
+    }
+
+    /// Whether to automatically scroll the view to the currently-read verse
+    var listenAutoScroll: Bool = true {
+        didSet {
+            userDefaults.set(listenAutoScroll, forKey: Self.listenAutoScrollKey)
+        }
+    }
+
     /// Configured reader theme
     var readerTheme: ReaderTheme = .default {
         didSet {
@@ -183,6 +197,12 @@ final class PreferencesStore {
     /// Stable UserDefaults key for listenRate storage
     private static let listenRateKey = "net.brandonthomas.SwiftBible.listenRate"
 
+    /// Stable UserDefaults key for listenAutoAdvanceChapter storage
+    private static let listenAutoAdvanceChapterKey = "net.brandonthomas.SwiftBible.listenAutoAdvanceChapter"
+
+    /// Stable UserDefaults key for listenAutoScroll storage
+    private static let listenAutoScrollKey = "net.brandonthomas.SwiftBible.listenAutoScroll"
+
     /// Stable UserDefaults key for ReaderTheme storage
     private static let readerThemeKey = "net.brandonthomas.SwiftBible.readerTheme"
 
@@ -239,6 +259,16 @@ final class PreferencesStore {
                 ListenAudioOutput.rateRange.upperBound)
             self.listenRate = clampedRate
         }
+
+        // Listen auto-advance chapter
+        // Do not use userDefaults.bool(); this defaults to false when missing
+        let listenAutoAdvanceChapter = userDefaults.object(forKey: Self.listenAutoAdvanceChapterKey) as? Bool
+        self.listenAutoAdvanceChapter = listenAutoAdvanceChapter ?? true
+
+        // Listen auto-scroll
+        // Do not use userDefaults.bool(); this defaults to false when missing
+        let listenAutoScroll = userDefaults.object(forKey: Self.listenAutoScrollKey) as? Bool
+        self.listenAutoScroll = listenAutoScroll ?? true
 
         // Theme preset
         if let savedThemeString = userDefaults.string(forKey: Self.readerThemeKey),
