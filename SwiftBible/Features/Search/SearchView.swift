@@ -5,7 +5,6 @@
 //  Created by Brandon Thomas on 6/27/26.
 //
 
-import SwiftPlatter
 import SwiftUI
 
 /// Search tab
@@ -62,9 +61,6 @@ struct SearchView: View {
     /// Read appEnvironment.catalogStore environment value from current view environment
     @Environment(BibleCatalogStore.self) private var bibleCatalogStore: BibleCatalogStore
 
-    /// How much of the bottom does the platter cover?
-    @Environment(\.platterInset) private var platterInset
-
     // MARK: Views
 
     /// Main body
@@ -79,7 +75,6 @@ struct SearchView: View {
                     systemImage: "magnifyingglass",
                     description: Text("Find phrases, verses, or annotations.")
                 )
-                .padding(.bottom, platterInset) // center above the platter
             } else {
                 // ScrollView + LazyVStack rather than List, same as LibraryView: List resizes rows
                 //   around their center, so expanding/collapsing an annotation card jumped
@@ -143,7 +138,6 @@ struct SearchView: View {
             content: { editor in
                 AnnotationEditorSheetView(editor: editor,
                                           bibleCatalogStore: bibleCatalogStore)
-                .contentMargins(.bottom, 0) // sheets inherit the platter's bottom margin
                 .presentationDragIndicator(.visible)
             }
         )

@@ -140,7 +140,7 @@ struct ContentView: View {
         TabScreensView(selectedTab: $selectedTab,
                        isPlatterCollapsed: $isPlatterCollapsed)
         .font(readerTheme.font(.body))
-        // Must stay above the .sheet modifiers: views inside it get extra bottom scroll margin
+        // Screens above this modifier get a bottom safe area that ends at the platter's top edge
         .platter {
             Platter(selection: selectedTabBinding,
                     tabs: AppTab.barTabs.map { PlatterTab($0, title: $0.title, systemImage: $0.systemImage) },
