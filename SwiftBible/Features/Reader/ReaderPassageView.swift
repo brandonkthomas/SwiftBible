@@ -182,6 +182,26 @@ struct ReaderPassageView: View {
                                                 // VoiceOver uses the marker's link instead
                                                 .accessibilityHidden(true)
                                         }
+                                        // invisible 1 pt markers at each verse's first line,
+                                        //   so Listen auto-scroll can target the verse itself
+                                        // ForEach identity is the plain verse Int; scrollTo targets
+                                        //   VerseMarkerID, so it lands on the 1 pt marker only, not
+                                        //   the paragraph-sized ForEach item
+                                        ForEach(verseMarkers(in: layouts, proxy: proxy), id: \.verse) { marker in
+                                            // spacer pushes the marker down to the verse's line;
+                                            //   .position would make the marker fill the paragraph
+                                            VStack(spacing: 0) {
+                                                Color.clear
+                                                    .frame(height: max(0, marker.minY))
+                                                Color.clear
+                                                    .frame(height: 1)
+                                                    .id(marker.scrollID)
+                                                Spacer(minLength: 0)
+                                            }
+                                            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+                                            .allowsHitTesting(false)
+                                            .accessibilityHidden(true)
+                                        }
                                     }
                                 }
                         }
@@ -219,10 +239,9 @@ struct ReaderPassageView: View {
                    listenStore.state == .playing,
                    readerStore.selectedVerses == nil,
                    !listenAutoScrollPaused,
-                   let newVerse = newRange?.lowerBound,
-                   let paragraphIndex = renderedPassage.paragraphIndex(containing: newVerse) {
-                    withAnimation(.smooth(duration: 0.8)) {
-                        scrollProxy.scrollTo(paragraphIndex, anchor: .top)
+                   let newVerse = newRange?.lowerBound {
+                    withAnimation(.smooth(duration: 0.6)) {
+                        scrollProxy.scrollTo(VerseMarkerID(verse: newVerse), anchor: .center)
                     }
                 }
             }
@@ -318,7 +337,6 @@ struct ReaderPassageView: View {
         .sheet(item: $selectedVerseRangeForFootnote) { verse in
             ReaderPassageFootnoteSheetView(verseRange: verse,
                                            passage: renderedPassage)
-                .contentMargins(.bottom, 0) // sheets inherit the platter's bottom margin
                 .presentationDetents([.medium, .large])
                 .presentationContentInteraction(.automatic)
         }
@@ -328,7 +346,6 @@ struct ReaderPassageView: View {
             AnnotationEditorSheetView(
                 editor: editor,
                 bibleCatalogStore: bibleCatalogStore)
-                .contentMargins(.bottom, 0) // sheets inherit the platter's bottom margin
                 .presentationDragIndicator(.visible)
         }
         // trigger slight haptic on selection change
@@ -565,6 +582,35 @@ struct ReaderPassageView: View {
 
         return targets
     }
+
+    /// Scroll markers for the verses that start in a paragraph in the overlay's coordinates
+    ///
+    /// One marker per verse, at the top of the line holding the verse's first body run
+    /// (VerseNumberAttribute), so a verse starting mid-line scrolls to that whole line.
+    private func verseMarkers(in layouts: Text.LayoutKey.Value,
+                              proxy: GeometryProxy) -> [VerseMarker] {
+        var markers: [VerseMarker] = []
+        var seenVerses = Set<Int>()
+
+        for anchored in layouts {
+            // where this Text's (0, 0) sits inside the overlay
+            let originY = proxy[anchored.origin].y
+
+            for line in anchored.layout {
+                let lineMinY = line.typographicBounds.rect.minY
+
+                for run in line {
+                    guard let verse = run[VerseNumberAttribute.self]?.number,
+                          seenVerses.insert(verse).inserted else {
+                        continue
+                    }
+                    markers.append(VerseMarker(verse: verse, minY: lineMinY + originY))
+                }
+            }
+        }
+
+        return markers
+    }
 }
 
 /// Scripture text for 1 para drawn w/ verse highlights
@@ -617,6 +663,22 @@ private struct FootnoteTapTarget: Identifiable {
     let rect: CGRect
 
     var id: RenderedVerseRange { verseRange }
+}
+
+/// Used for listen auto-scroll IDs; wrapped so it can't collide with the Int paragraph IDs
+private struct VerseMarkerID: Hashable {
+    let verse: Int
+}
+
+/// One scroll target per verse, placed at the top of the verse's first line
+private struct VerseMarker {
+    let verse: Int
+    /// top of the verse's first line, from the paragraph's top
+    let minY: CGFloat
+    /// scrollTo target; a different type from the ForEach identity (verse)
+    var scrollID: VerseMarkerID {
+        VerseMarkerID(verse: verse)
+    }
 }
 
 // MARK: Xcode Canvas Previews
