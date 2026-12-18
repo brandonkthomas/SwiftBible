@@ -70,8 +70,8 @@ nonisolated struct ListenModelInstaller {
 
         // Collect all subpaths
         let rootDirectorySubpaths = try fileManager.contentsOfDirectory(at: rootDirectory,
-                                                           includingPropertiesForKeys: nil,
-                                                           options: [])
+                                                                        includingPropertiesForKeys: nil,
+                                                                        options: [])
 
         // Remove all directories except current version
         for subpath in rootDirectorySubpaths {
@@ -121,6 +121,12 @@ nonisolated struct ListenModelInstaller {
                                            directoryHint: .isDirectory)
         try PhononModels.install(bundled: bundleDirectory,
                                  to: modelDirectory)
+
+        // we installed the model; mark it as excluded-from-backup
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var url = rootDirectory
+        try url.setResourceValues(values)
 
         // finally, install voices
         try self.installVoices(from: voiceFiles)

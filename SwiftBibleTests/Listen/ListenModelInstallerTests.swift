@@ -183,6 +183,23 @@ struct ListenModelInstallerTests {
         }
     }
 
+    // MARK: Step 21c
+
+    /// ListenModel/ can be downloaded again, so it stays out of device and iCloud backups.
+    /// The flag goes on ListenModel/ itself, because removeOldVersions() keeps that folder and
+    /// replaces the version folders inside it
+    @Test func installFromArchiveExcludesModelFromBackup() throws {
+        try withTemporaryFolder { temp in
+            let root = temp.appending(path: "ListenModel", directoryHint: .isDirectory)
+            let zipURL = try archive(ZipFixtures.modelBundle, in: temp)
+
+            try ListenModelInstaller(rootDirectory: root).install(fromArchive: zipURL, voiceFiles: [])
+
+            let values = try root.resourceValues(forKeys: [.isExcludedFromBackupKey])
+            #expect(values.isExcludedFromBackup == true)
+        }
+    }
+
     /// An archive without phonon-31m-en/bundle.json fails, and leaves no model and no
     /// extracted files behind in ListenModel/
     @Test func failedInstallLeavesNothingBehind() throws {
