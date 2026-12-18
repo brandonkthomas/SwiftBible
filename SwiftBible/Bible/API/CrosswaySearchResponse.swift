@@ -98,9 +98,6 @@ nonisolated struct CrosswaySearchResponse: Decodable {
             ))
         }
 
-        // TODO: loop again to consolidate immediately-adjacent verse ranges in same book/chapter
-        // into one result
-
         // Return final listing
         let nextPage = page < totalPages ? ScriptureSearchCursor.pageNumber(page + 1) : nil
         return ScriptureSearchPage(results: results,

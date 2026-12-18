@@ -64,9 +64,6 @@ nonisolated struct YouVersionSearchVersesResponse: Decodable {
             ))
         }
 
-        // TODO: loop again to consolidate immediately-adjacent verse ranges in same book/chapter
-        // into one result
-
         // Return final listing
         if let nextPageToken {
             return ScriptureSearchPage(results: results,

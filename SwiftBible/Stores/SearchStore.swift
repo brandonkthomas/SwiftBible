@@ -210,7 +210,7 @@ final class SearchStore {
             }
 
             // cache results from Page
-            self.bibleResults = page.results
+            self.bibleResults = page.results.mergingConsecutiveVerses()
             self.bibleNextCursor = page.nextCursor
             self.bibleSuggestions = page.suggestions
             self.bibleSearchedInsteadFor = page.searchedInsteadFor
@@ -279,8 +279,8 @@ final class SearchStore {
                 return
             }
 
-            // append results from Page
-            self.bibleResults += page.results
+            // append results from Page; re-merge so a run split across pages becomes one card
+            self.bibleResults = (self.bibleResults + page.results).mergingConsecutiveVerses()
             self.bibleNextCursor = page.nextCursor
         } catch {
             // keep results, state & cursor so "Load more" can retry

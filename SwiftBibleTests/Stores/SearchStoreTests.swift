@@ -159,6 +159,46 @@ struct SearchStoreTests {
         #expect(store.canLoadMoreBibleResults == false)
     }
 
+    // MARK: Consecutive verses
+
+    private func verse(_ book: String, _ chapter: Int, _ verse: Int, _ snippet: String? = nil) -> ScriptureSearchResult {
+        ScriptureSearchResult(translationID: 111, bookCode: book, chapter: chapter,
+                              verseRange: verse...verse, snippet: snippet)
+    }
+
+    /// Back-to-back consecutive verses become one card; gaps, other chapters and other books don't merge
+    @Test func consecutiveVersesShowAsOneResult() async {
+        let repository = SearchingBibleRepository()
+        repository.page = ScriptureSearchPage(results: [
+            verse("GAL", 5, 21, "a"), verse("GAL", 5, 22, "b"), verse("GAL", 5, 23, "c"),
+            verse("GAL", 5, 25), verse("GAL", 6, 1), verse("ROM", 6, 2)
+        ], nextCursor: nil)
+        let store = makeStore(repository)
+
+        await store.search(for: "spirit", readerTranslationID: 111)
+
+        #expect(store.bibleResults.map(\.verseRange) == [21...23, 25...25, 1...1, 2...2])
+        #expect(store.bibleResults.first?.snippet == "a b c")
+    }
+
+    /// A run of verses split across two pages still becomes one card
+    @Test func consecutiveVersesMergeAcrossPages() async {
+        let repository = SearchingBibleRepository()
+        repository.queuedPages = [
+            ScriptureSearchPage(results: [verse("GAL", 5, 21), verse("GAL", 5, 22)], nextCursor: .pageToken("page-2")),
+            ScriptureSearchPage(results: [verse("GAL", 5, 23), verse("JHN", 3, 16)], nextCursor: nil)
+        ]
+        let store = makeStore(repository)
+        await store.search(for: "spirit", readerTranslationID: 111)
+
+        await store.loadNextBiblePage()
+
+        #expect(store.bibleResults == [
+            ScriptureSearchResult(translationID: 111, bookCode: "GAL", chapter: 5, verseRange: 21...23, snippet: nil),
+            verse("JHN", 3, 16)
+        ])
+    }
+
     /// A failed next page keeps what's already shown and can be tried again
     @Test func failedNextPageKeepsEarlierResults() async {
         let repository = SearchingBibleRepository()
