@@ -6,6 +6,7 @@
 //
 
 import OSLog
+import SwiftPlatter
 import SwiftUI
 
 struct ContentView: View {
@@ -14,26 +15,20 @@ struct ContentView: View {
 
     private static let logger = Logger(subsystem: "SwiftBible", category: "ContentView")
 
-    private enum CurrentTab {
-        case read
-        case saved
-        case settings
-        case search
-    }
     /// What tab are we on right now?
-    @State private var selectedTab: CurrentTab = .read
+    @State private var selectedTab: AppTab = .read
 
-    /// Mirrors tab bar minimization, derived from the bottom accessory's placement
-    @State private var isTabBarExpanded = true
+    /// Has scrolling down the Reader collapsed the platter to a single row?
+    @State private var isPlatterCollapsed = false
 
-    /// Which focus tap is this?
-    @State private var searchFocusRequest: Int = 0
+    /// Is Listen Mode open in the platter?
+    @State private var isPlatterListenActive = false
 
-    /// Is the passage picker sheet showing? Lives here (rather than tab bar accessory) so
-    /// sheet survives iOS 26.3 replacing the accessory's view (see PassagePickerView)
+    /// Is the passage picker sheet showing? Lives here because the platter swaps
+    /// PassagePickerView out while collapsing, which would dismiss a sheet it owned
     @State private var isPassagePickerPresented = false
 
-    /// Zoom transition from the accessory's passage label to the picker sheet (iOS 27+ only)
+    /// Zoom transition from the platter's passage label to the picker sheet (iOS 27+ only)
     @Namespace private var passagePickerNamespace
 
     /// Verse actions' annotation editor session -- non-nil opens AnnotationEditorSheetView
@@ -45,10 +40,14 @@ struct ContentView: View {
     /// Is the verse actions' highlight color popover showing?
     @State private var isHighlightPopoverPresented = false
 
-    /// Accessory's pen button frame (global coordinates), reported by VerseActionsView
+    /// Platter's pen button frame (global coordinates), reported by VerseActionsView
     ///
     /// Only read inside HighlightPopoverAnchor so updates don't re-run this body
     @State private var highlightButtonFrame: CGRect?
+
+    /// Search field focus; while typing, the platter drops its tab row so only the
+    /// field sits above the keyboard
+    @FocusState private var isSearchFocused: Bool
 
     /// Home Screen quick action handoff from the scene delegate
     private let quickActionRouter = QuickActionRouter.shared
@@ -60,6 +59,9 @@ struct ContentView: View {
     /// Don't need "\." here because this is a type-based lookup for an observable instance
     /// placed into the environment: .environment(readerStore))
     @Environment(ReaderStore.self) private var readerStore: ReaderStore
+
+    /// Required for showListenMode
+    @Environment(PreferencesStore.self) private var preferencesStore: PreferencesStore
 
     /// Read appEnvironment.libraryStore environment value from current view environment
     @Environment(LibraryStore.self) private var libraryStore: LibraryStore
@@ -89,16 +91,43 @@ struct ContentView: View {
         disableReaderAutoLockKey && selectedTab == .read && scenePhase == .active
     }
 
-    /// Wraps selectedTab so user-driven tab changes are logged
-    private var selectedTabBinding: Binding<CurrentTab> {
+    // MARK: Properties (Private, Platter)
+
+    /// Row above the platter's tab bar, if any
+    private var platterTopRow: PlatterTopRow? {
+        PlatterTopRow.row(for: selectedTab,
+                          loadState: readerStore.loadState,
+                          hasSelection: readerStore.selectedVerses != nil,
+                          isListenActive: isPlatterListenActive)
+    }
+
+    /// Collapse only applies while reading, and needs a row to collapse to
+    private var effectiveCollapsed: Bool {
+        isPlatterCollapsed && selectedTab == .read && platterTopRow != nil
+    }
+
+    /// Nearly full screen width while typing a search
+    private var platterMetrics: PlatterMetrics {
+        var metrics = PlatterMetrics()
+        if selectedTab == .search && isSearchFocused {
+            metrics.horizontalMargin = 8
+        }
+        return metrics
+    }
+
+    /// Listen button stays available while Listen is open, so it can always be closed
+    private var isListenButtonHidden: Bool {
+        selectedTab != .read || (readerStore.loadState != .loaded && !isPlatterListenActive)
+    }
+
+    /// Wraps selectedTab to catch a second tap on Search, which focuses its field
+    private var selectedTabBinding: Binding<AppTab> {
         Binding(
             get: { selectedTab },
             set: { newValue in
-                // check for Search doubletap first
                 if selectedTab == .search, newValue == .search {
-                    searchFocusRequest += 1
+                    isSearchFocused = true
                 }
-                // now we can set
                 selectedTab = newValue
             }
         )
@@ -108,53 +137,39 @@ struct ContentView: View {
 
     /// Primary application body
     var body: some View {
-        TabView(selection: selectedTabBinding) {
-            Tab("Read", systemImage: "book", value: CurrentTab.read) {
-                ReaderView()
-                    .listenModeButton(isTabBarExpanded: isTabBarExpanded)
-            }
-            Tab("Saved", systemImage: "bookmark", value: CurrentTab.saved) {
-                LibraryView(onShowInReader: { selectedTab = .read })
-            }
-            Tab("Settings", systemImage: "switch.2", value: CurrentTab.settings) {
-                SettingsView()
-                    .font(.body)
-            }
-            Tab("Search", systemImage: "magnifyingglass", value: CurrentTab.search) {
-                SearchView(onShowInReader: { selectedTab = .read },
-                           focusRequest: searchFocusRequest)
-                    .font(.body)
-            }
-        }
+        TabScreensView(selectedTab: $selectedTab,
+                       isPlatterCollapsed: $isPlatterCollapsed)
         .font(readerTheme.font(.body))
-        .tabBarMinimizeBehavior($selectedTab.wrappedValue == CurrentTab.read ? .onScrollDown : .never) // added in iOS 26
-//        .tabViewSearchActivation(.searchTabSelection) // added in iOS 26
-        // "isEnabled" param added in iOS 26.1
-        .tabViewBottomAccessory(isEnabled: $selectedTab.wrappedValue == CurrentTab.read && readerStore.loadState != .loading) {
-            Group {
-                if readerStore.selectedVerses == nil {
-                    PassagePickerView(isPickerSheetPresented: $isPassagePickerPresented,
-                                      presentationNamespace: passagePickerNamespace)
-                } else {
-                    VerseActionsView(annotationEditor: $annotationEditor,
-                                     isHighlightPopoverPresented: $isHighlightPopoverPresented,
-                                     highlightButtonFrame: $highlightButtonFrame)
-                }
-            }
-            .background(TabBarExpansionReader(isExpanded: $isTabBarExpanded))
+        // Must stay above the .sheet modifiers: views inside it get extra bottom scroll margin
+        .platter {
+            Platter(selection: selectedTabBinding,
+                    tabs: AppTab.barTabs.map { PlatterTab($0, title: $0.title, systemImage: $0.systemImage) },
+                    topRow: platterTopRow,
+                    isCollapsed: effectiveCollapsed,
+                    hidesTabRow: platterTopRow == .search && isSearchFocused,
+                    onExpand: {
+                        withAnimation(.snappy(duration: 0.35)) { isPlatterCollapsed = false }
+                    },
+                    top: { platterRowView($0, isCompact: false) },
+                    compact: { platterRowView($0, isCompact: true) },
+                    accessories: { platterAccessories })
+                .platterMetrics(platterMetrics)
         }
-        // Highlight popover hangs from a stand-in placed exactly over the accessory's pen
-        //   button, whose frame VerseActionsView reports through highlightButtonFrame
-        // On iOS 26.3, re-running this body rebuilds the accessory's view, which closes and
-        //   reopens popovers attached inside it
+        // Only Search's field rides above the keyboard; alerts with a text field (Settings) would
+        //   otherwise lift the platter behind them
+        .ignoresSafeArea(selectedTab == .search ? [] : .keyboard)
+        // Highlight popover hangs from a stand-in placed exactly over the platter's pen button,
+        //   whose frame VerseActionsView reports through highlightButtonFrame
+        // Collapsing/expanding the platter swaps VerseActionsView, which would close a popover
+        //   attached inside it
         .overlay {
             HighlightPopoverAnchor(buttonFrame: $highlightButtonFrame,
                                    isPresented: $isHighlightPopoverPresented)
         }
-        // Passage picker: presented from here because accessory's view can be
-        //   deallocated mid-pres which dismisses any sheet it owns
-        // Zoom only on iOS 27+: on iOS 26.3, zooming back into accessory on close fails
-        //   UIKitTabBarBottomAccessory's _UIMorphable assertion and crashes
+        // Passage picker: presented from here because the platter swaps PassagePickerView out
+        //   when it collapses, which would dismiss a sheet it owned
+        // Zoom only on iOS 27+: it crashed on iOS 26.3 when the label was in the system tab bar's
+        //   accessory, and hasn't been tried there since
         .sheet(isPresented: $isPassagePickerPresented) {
             if #available(iOS 27.0, *) {
                 PassagePickerSheetView()
@@ -186,6 +201,16 @@ struct ContentView: View {
         // A highlight popover belongs to one selection; never carry it into another
         .onChange(of: readerStore.selectedVerses) {
             isHighlightPopoverPresented = false
+        }
+        // Listen Mode alerts, Auto-Advance, and pausing/stopping playback
+        .listenMode(isActive: isPlatterListenActive)
+        .onChange(of: selectedTab) {
+            isPlatterCollapsed = false
+            isSearchFocused = false
+            // The Listen button only exists on Read
+            if selectedTab != .read {
+                isPlatterListenActive = false
+            }
         }
         // Load Library data -- added here alongside existing .task in LibraryView
         // to prevent flashing of abbreviations on initial Library view load
@@ -233,9 +258,69 @@ struct ContentView: View {
             UIApplication.shared.isIdleTimerDisabled = disabled
         }
     }
+
+    // MARK: Views (Platter)
+
+    /// Content of the platter's top row, or of its collapsed row when isCompact
+    @ViewBuilder
+    private func platterRowView(_ row: PlatterTopRow, isCompact: Bool) -> some View {
+        switch row {
+        case .passagePicker:
+            PassagePickerView(isPickerSheetPresented: $isPassagePickerPresented,
+                              presentationNamespace: passagePickerNamespace,
+                              isCompact: isCompact)
+        case .verseActions:
+            VerseActionsView(annotationEditor: $annotationEditor,
+                             isHighlightPopoverPresented: $isHighlightPopoverPresented,
+                             highlightButtonFrame: $highlightButtonFrame,
+                             isCompact: isCompact)
+        case .listen:
+            if isCompact {
+                ListenCompactRowView()
+            } else {
+                ListenPanelView()
+            }
+        case .search:
+            // never compact; only the Reader collapses the platter
+            SearchBarView(isFocused: $isSearchFocused)
+        }
+    }
+
+    /// Circle buttons beside the platter's tab bar
+    @ViewBuilder
+    private var platterAccessories: some View {
+        if preferencesStore.showListenMode {
+            ListenPlatterButton(action: listenButtonTapped)
+                // hidden, not removed, so the tab bar keeps its width
+                .platterHidden(isListenButtonHidden)
+        }
+
+        PlatterCircleButton(AppTab.search.title,
+                            systemImage: AppTab.search.systemImage,
+                            isSelected: selectedTab == .search) {
+            withAnimation(.snappy(duration: 0.15)) {
+                selectedTabBinding.wrappedValue = .search
+            }
+        }
+    }
+
+    // MARK: Functions (Private)
+
+    /// Opens or closes Listen Mode
+    ///
+    /// While verse actions cover the Listen controls, brings the controls back instead of closing
+    private func listenButtonTapped() {
+        withAnimation(.bouncy(duration: 0.35)) {
+            if isPlatterListenActive && readerStore.selectedVerses != nil {
+                readerStore.selectedVerses = nil
+            } else {
+                isPlatterListenActive.toggle()
+            }
+        }
+    }
 }
 
-/// Invisible copy of the accessory's pen button frame that highlight popover hangs from
+/// Invisible copy of the platter's pen button frame that highlight popover hangs from
 ///
 /// Made into own view so only this body re runs when pen's frame changes
 private struct HighlightPopoverAnchor: View {

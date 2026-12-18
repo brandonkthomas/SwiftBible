@@ -5,6 +5,7 @@
 //  Created by Brandon Thomas on 6/28/26.
 //
 
+import SwiftPlatter
 import SwiftUI
 import TipKit
 
@@ -31,13 +32,15 @@ struct PassagePickerView: View {
 
     /// Is the book/translation picker sheet showing? Owned by ContentView
     ///
-    /// Sheet can't live inside tab bar accessory bc on iOS 26.3, accessory's hosting
-    /// view is replaced while sheet opens & SwiftUI dismisses sheets whose presenting
-    /// view is deallocated
+    /// Sheet can't live here bc the platter swaps this view out while collapsing & SwiftUI
+    /// dismisses sheets whose presenting view is removed
     @Binding var isPickerSheetPresented: Bool
 
     /// Zoom transition namespace, shared with ContentView's .sheet (zoom is iOS 27+ only)
     let presentationNamespace: Namespace.ID
+
+    /// In the platter's collapsed row, beside the tab icon?
+    let isCompact: Bool
 
     /// Zoom transition source ID, shared with ContentView's .sheet
     static let presentationID = "PassagePickerSheet"
@@ -48,7 +51,7 @@ struct PassagePickerView: View {
 
     // MARK: Properties (Private, Dynamic Type)
 
-    // The accessory's height is fixed, so these stop growing at the largest standard size;
+    // The platter row's height is fixed, so these stop growing at the largest standard size;
     // each control shows the Large Content Viewer instead (long press)
 
     private static let chevronSymbolBaseSize: CGFloat = 20
@@ -69,7 +72,7 @@ struct PassagePickerView: View {
 
     // MARK: Views
 
-    /// Tab bar accessory for Reader view
+    /// Platter row for Reader view
     var body: some View {
         HStack(spacing: 0) { // no gap needed since 44px arrows give their own gap
             // Previous Chapter Button
@@ -88,10 +91,12 @@ struct PassagePickerView: View {
                     .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
             }
+            // dims the symbol while disabled
+            .buttonStyle(.platter)
             .accessibilityLabel("Previous Chapter")
             .accessibilityShowsLargeContentViewer()
             .disabled(readerStore.isPrevNavigationDisabled)
-            .opacity(readerStore.isPrevNavigationDisabled ? 0.35 : 1)
+            .platterMatched(id: "passage.previous")
             // trigger slight haptic feedback on tap
             .sensoryFeedback(.selection, trigger: triggerHaptic)
             // if passage label overlaps the frame, chevron gets the tap
@@ -100,13 +105,12 @@ struct PassagePickerView: View {
             Spacer(minLength: 0) // remove spacer's own gap
 
             // Actual Menu Component
-            // -- transition between this and VerseActionsView on tabBarAccessory
             passagePickerButtonView
+                .platterMatched(id: "passage.label")
             // negative padding so ViewThatFits mesaures against width who reaches inner edge
             // of the glyphs
             .padding(.horizontal, -14)
-            .transition(.blurReplace)
-            // its tip floats above the accessory from ReaderView (inline, not a popover)
+            // its tip floats above the platter from ReaderView (inline, not a popover)
 
             Spacer(minLength: 0) // remove spacer's own gap
 
@@ -126,10 +130,12 @@ struct PassagePickerView: View {
                     .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                     .contentShape(Rectangle())
             }
+            // dims the symbol while disabled
+            .buttonStyle(.platter)
             .accessibilityLabel("Next Chapter")
             .accessibilityShowsLargeContentViewer()
             .disabled(readerStore.isNextNavigationDisabled)
-            .opacity(readerStore.isNextNavigationDisabled ? 0.35 : 1)
+            .platterMatched(id: "passage.next")
             // trigger slight haptic feedback on tap
             .sensoryFeedback(.selection, trigger: triggerHaptic)
             // if passage label overlaps the frame, chevron gets the tap
@@ -137,10 +143,9 @@ struct PassagePickerView: View {
         }
         // frame, padding, bounding
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .padding(.leading, isCompact ? 10 : 16)
+        .padding(.trailing, 16)
         .contentShape(Rectangle())
-        // allows transition between this and PassagePickerView on tabBarAccessory
-        .transition(.blurReplace)
     }
 
     /// Opens PassagePickerSheetView for choosing book/chapter or translation
@@ -150,7 +155,7 @@ struct PassagePickerView: View {
             isPickerSheetPresented = true
         } label: {
             // Label: selected Book/Chapter names & Translation abbreviation
-            tabBarAccessoryLabel
+            passageLabel
                 .font(readerTheme.font(fixedSize: labelFontSize, weight: .medium))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -164,8 +169,8 @@ struct PassagePickerView: View {
                                  in: presentationNamespace)
     }
 
-    /// TabBarAccessory label view
-    private var tabBarAccessoryLabel: some View {
+    /// Selected book, chapter and translation
+    private var passageLabel: some View {
         Group {
             // Show corresponding View to current loadState
             // This will automatically refresh when we change @Observable loadState

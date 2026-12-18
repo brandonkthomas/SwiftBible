@@ -196,11 +196,8 @@ struct ReaderPassageView: View {
                                         bottom: 2,
                                         trailing: CGFloat(readerTheme.marginPoints)))
                 }
-                // prevent tab bar from covering up bottom few lines (HACK?)
-                .padding(EdgeInsets(top: 24,
-                                    leading: 0,
-                                    bottom: 75,
-                                    trailing: 0))
+                // the platter adds its own height below this
+                .padding(.vertical, 24)
             }
             // Handle deselection animations/etc ONCE (applies to all callers across all views)
             .onChange(of: readerStore.selectedVerses) {
@@ -321,6 +318,7 @@ struct ReaderPassageView: View {
         .sheet(item: $selectedVerseRangeForFootnote) { verse in
             ReaderPassageFootnoteSheetView(verseRange: verse,
                                            passage: renderedPassage)
+                .contentMargins(.bottom, 0) // sheets inherit the platter's bottom margin
                 .presentationDetents([.medium, .large])
                 .presentationContentInteraction(.automatic)
         }
@@ -330,6 +328,7 @@ struct ReaderPassageView: View {
             AnnotationEditorSheetView(
                 editor: editor,
                 bibleCatalogStore: bibleCatalogStore)
+                .contentMargins(.bottom, 0) // sheets inherit the platter's bottom margin
                 .presentationDragIndicator(.visible)
         }
         // trigger slight haptic on selection change

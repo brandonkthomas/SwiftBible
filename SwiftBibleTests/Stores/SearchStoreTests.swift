@@ -21,7 +21,7 @@ struct SearchStoreTests {
         repository.page = ScriptureSearchPage(results: [result], nextCursor: nil)
         let store = makeStore(repository)
 
-        await store.submitBibleSearch("shepherd", translationID: 111)
+        await store.search(for: "shepherd", readerTranslationID: 111)
 
         #expect(store.bibleState == .results)
         #expect(store.bibleResults == [result])
@@ -34,7 +34,7 @@ struct SearchStoreTests {
         repository.page = ScriptureSearchPage(results: [], nextCursor: nil)
         let store = makeStore(repository)
 
-        await store.submitBibleSearch("qwxzvb", translationID: 111)
+        await store.search(for: "qwxzvb", readerTranslationID: 111)
 
         #expect(store.bibleState == .empty)
         #expect(store.bibleResults.isEmpty)
@@ -46,7 +46,7 @@ struct SearchStoreTests {
         repository.supportsSearchResult = false
         let store = makeStore(repository)
 
-        await store.submitBibleSearch("shepherd", translationID: 111)
+        await store.search(for: "shepherd", readerTranslationID: 111)
 
         #expect(store.bibleState == .unsupported)
         #expect(repository.searchQueries.isEmpty)
@@ -58,7 +58,7 @@ struct SearchStoreTests {
         repository.supportsSearchResult = false
         let store = makeStore(repository)
 
-        await store.submitBibleSearch("  ", translationID: 111)
+        await store.search(for: "  ", readerTranslationID: 111)
 
         #expect(store.bibleState == .idle)
         #expect(repository.searchQueries.isEmpty)
@@ -72,8 +72,8 @@ struct SearchStoreTests {
         repository.page = ScriptureSearchPage(results: [result], nextCursor: .pageToken("old-search-page-2"))
         let store = makeStore(repository)
 
-        await store.submitBibleSearch("shepherd", translationID: 111)
-        await store.submitBibleSearch("love", translationID: 111)
+        await store.search(for: "shepherd", readerTranslationID: 111)
+        await store.search(for: "love", readerTranslationID: 111)
 
         #expect(repository.searchCursors == [nil, nil])
     }
@@ -83,10 +83,10 @@ struct SearchStoreTests {
         let repository = SearchingBibleRepository()
         repository.page = ScriptureSearchPage(results: [result], nextCursor: nil)
         let store = makeStore(repository)
-        await store.submitBibleSearch("shepherd", translationID: 111)
+        await store.search(for: "shepherd", readerTranslationID: 111)
 
         repository.error = URLError(.notConnectedToInternet)
-        await store.submitBibleSearch("love", translationID: 111)
+        await store.search(for: "love", readerTranslationID: 111)
 
         #expect(store.bibleState == .offline)
         #expect(store.bibleResults.isEmpty)
@@ -98,7 +98,7 @@ struct SearchStoreTests {
         repository.error = URLError(.badServerResponse)
         let store = makeStore(repository)
 
-        await store.submitBibleSearch("shepherd", translationID: 111)
+        await store.search(for: "shepherd", readerTranslationID: 111)
 
         #expect(store.bibleState == .failed)
     }
@@ -108,9 +108,9 @@ struct SearchStoreTests {
         let repository = SearchingBibleRepository()
         repository.page = ScriptureSearchPage(results: [result], nextCursor: nil)
         let store = makeStore(repository)
-        await store.submitBibleSearch("shepherd", translationID: 111)
+        await store.search(for: "shepherd", readerTranslationID: 111)
 
-        await store.submitBibleSearch("   ", translationID: 111)
+        await store.search(for: "   ", readerTranslationID: 111)
 
         #expect(store.bibleState == .idle)
         #expect(store.bibleResults.isEmpty)
@@ -127,7 +127,7 @@ struct SearchStoreTests {
                                               intent: .topical)
         let store = makeStore(repository)
 
-        await store.submitBibleSearch("sheperd", translationID: 111)
+        await store.search(for: "sheperd", readerTranslationID: 111)
 
         #expect(store.bibleSuggestions == ["shepherd"])
         #expect(store.bibleSearchedInsteadFor == "shepherd")
@@ -147,7 +147,7 @@ struct SearchStoreTests {
             ScriptureSearchPage(results: [secondResult], nextCursor: nil)
         ]
         let store = makeStore(repository)
-        await store.submitBibleSearch("shepherd", translationID: 111)
+        await store.search(for: "shepherd", readerTranslationID: 111)
         #expect(store.canLoadMoreBibleResults)
 
         await store.loadNextBiblePage()
@@ -164,7 +164,7 @@ struct SearchStoreTests {
         let repository = SearchingBibleRepository()
         repository.page = ScriptureSearchPage(results: [result], nextCursor: .pageToken("page-2"))
         let store = makeStore(repository)
-        await store.submitBibleSearch("shepherd", translationID: 111)
+        await store.search(for: "shepherd", readerTranslationID: 111)
 
         repository.error = URLError(.notConnectedToInternet)
         await store.loadNextBiblePage()
@@ -180,9 +180,9 @@ struct SearchStoreTests {
         repository.holdsRequests = true
         let store = makeStore(repository)
 
-        let olderSearch = Task { await store.submitBibleSearch("old", translationID: 111) }
+        let olderSearch = Task { await store.search(for: "old", readerTranslationID: 111) }
         await repository.waitForHeldRequests(1)
-        let newerSearch = Task { await store.submitBibleSearch("new", translationID: 111) }
+        let newerSearch = Task { await store.search(for: "new", readerTranslationID: 111) }
         await repository.waitForHeldRequests(2)
 
         repository.releaseHeldRequest(query: "new",
@@ -203,9 +203,9 @@ struct SearchStoreTests {
         repository.holdsRequests = true
         let store = makeStore(repository)
 
-        let olderSearch = Task { await store.submitBibleSearch("old", translationID: 111) }
+        let olderSearch = Task { await store.search(for: "old", readerTranslationID: 111) }
         await repository.waitForHeldRequests(1)
-        let newerSearch = Task { await store.submitBibleSearch("new", translationID: 111) }
+        let newerSearch = Task { await store.search(for: "new", readerTranslationID: 111) }
         await repository.waitForHeldRequests(2)
 
         repository.releaseHeldRequest(query: "new",
@@ -224,9 +224,9 @@ struct SearchStoreTests {
         repository.holdsRequests = true
         let store = makeStore(repository)
 
-        let search = Task { await store.submitBibleSearch("shepherd", translationID: 111) }
+        let search = Task { await store.search(for: "shepherd", readerTranslationID: 111) }
         await repository.waitForHeldRequests(1)
-        await store.submitBibleSearch("", translationID: 111)
+        await store.search(for: "", readerTranslationID: 111)
 
         repository.releaseHeldRequest(query: "shepherd",
                                       with: ScriptureSearchPage(results: [result], nextCursor: nil))
@@ -319,7 +319,7 @@ struct SearchStoreTests {
         try libraryRepository.save(other)
         let store = makeStore(SearchingBibleRepository(), libraryRepository: libraryRepository)
 
-        store.annotationSearchQuery = "shepherd"
+        store.query = "shepherd"
 
         #expect(store.annotationResults.map(\.id) == [newer.id, older.id])
     }
@@ -328,7 +328,7 @@ struct SearchStoreTests {
     @Test func annotationResultsFollowLibraryChanges() throws {
         let libraryRepository = InMemoryLibraryRepository()
         let (store, libraryStore) = makeStores(SearchingBibleRepository(), libraryRepository: libraryRepository)
-        store.annotationSearchQuery = "hope"
+        store.query = "hope"
         #expect(store.annotationResults.isEmpty)
 
         let saved = makeAnnotation(.tags(["Hope"]), createdAt: .now)
@@ -344,7 +344,7 @@ struct SearchStoreTests {
         try libraryRepository.save(makeAnnotation(.note("anything"), createdAt: .now))
         let store = makeStore(SearchingBibleRepository(), libraryRepository: libraryRepository)
 
-        store.annotationSearchQuery = "  "
+        store.query = "  "
 
         #expect(store.annotationResults.isEmpty)
     }
@@ -361,9 +361,9 @@ struct SearchStoreTests {
         ]
         let store = makeStore(repository)
 
-        await store.submitBibleSearch("sheperd", translationID: 111, exactText: true)
+        await store.search(for: "sheperd", readerTranslationID: 111, exactText: true)
         await store.loadNextBiblePage()
-        await store.submitBibleSearch("shepherd", translationID: 111)
+        await store.search(for: "shepherd", readerTranslationID: 111)
 
         #expect(repository.searchExactTextFlags == [true, true, false])
     }
@@ -375,7 +375,7 @@ struct SearchStoreTests {
         let repository = SearchingBibleRepository()
         repository.holdsRequests = true
         let store = makeStore(repository)
-        let search = Task { await store.submitBibleSearch("shepherd", translationID: 111) }
+        let search = Task { await store.search(for: "shepherd", readerTranslationID: 111) }
         await repository.waitForHeldRequests(1)
         repository.releaseHeldRequest(query: "shepherd",
                                       with: ScriptureSearchPage(results: [result], nextCursor: .pageToken("page-2")))
@@ -400,7 +400,7 @@ struct SearchStoreTests {
             ScriptureSearchPage(results: [secondResult], nextCursor: nil)
         ]
         let store = makeStore(repository)
-        await store.submitBibleSearch("shepherd", translationID: 111)
+        await store.search(for: "shepherd", readerTranslationID: 111)
         #expect(store.bibleNextPageFailure == nil)
 
         repository.error = URLError(.notConnectedToInternet)
@@ -422,12 +422,12 @@ struct SearchStoreTests {
         let repository = SearchingBibleRepository()
         repository.page = ScriptureSearchPage(results: [result], nextCursor: .pageToken("page-2"))
         let store = makeStore(repository)
-        await store.submitBibleSearch("shepherd", translationID: 111)
+        await store.search(for: "shepherd", readerTranslationID: 111)
         repository.error = URLError(.notConnectedToInternet)
         await store.loadNextBiblePage()
 
         repository.error = nil
-        await store.submitBibleSearch("lamb", translationID: 111)
+        await store.search(for: "lamb", readerTranslationID: 111)
 
         #expect(store.bibleNextPageFailure == nil)
     }
@@ -438,7 +438,7 @@ struct SearchStoreTests {
     @Test func typedQueryWithoutMatchesIsNotIdle() {
         let store = makeStore(SearchingBibleRepository())
 
-        store.annotationSearchQuery = "zzz"
+        store.query = "zzz"
 
         #expect(store.annotationResults.isEmpty)
         #expect(store.isIdle == false)
@@ -448,12 +448,166 @@ struct SearchStoreTests {
     @Test func blankQueryWithoutSearchIsIdle() {
         let store = makeStore(SearchingBibleRepository())
 
-        store.annotationSearchQuery = "   "
+        store.query = "   "
 
         #expect(store.isIdle)
     }
 
+    // MARK: Navbar step 4b: the Settings default is only a starting point
+
+    /// The first visit to Search starts with the scope chosen in Settings
+    @Test func firstVisitUsesDefaultScope() {
+        let store = makeStore(SearchingBibleRepository())
+
+        store.applyDefaultScope(.bible)
+
+        #expect(store.scope == .bible)
+    }
+
+    /// Coming back to Search keeps the scope the user picked there, "All" included
+    @Test func laterVisitsKeepThePickedScope() {
+        let store = makeStore(SearchingBibleRepository())
+        store.applyDefaultScope(.bible)
+
+        store.scope = .all
+        store.applyDefaultScope(.bible)
+
+        #expect(store.scope == .all)
+    }
+
+    // MARK: Navbar step 5a: which translation Search uses
+
+    /// Search follows the Reader's translation until one is picked for Search itself
+    @Test func pickedTranslationWinsOverReader() async throws {
+        let store = try await makeStore(loading: [makeTranslation(1, "KJV"), makeTranslation(2, "ASV")])
+
+        #expect(store.effectiveTranslationID(readerTranslationID: 1) == 1)
+
+        store.searchTranslationID = 2
+
+        #expect(store.effectiveTranslationID(readerTranslationID: 1) == 2)
+    }
+
+    /// With nothing picked and nothing open in the Reader: NIV, else the first translation
+    @Test func fallsBackToDefaultThenFirstTranslation() async throws {
+        let withNIV = try await makeStore(loading: [makeTranslation(1, "KJV"), makeTranslation(111, "NIV")])
+        let withoutNIV = try await makeStore(loading: [makeTranslation(1, "KJV"), makeTranslation(2, "ASV")])
+
+        #expect(withNIV.effectiveTranslationID(readerTranslationID: nil) == 111)
+        #expect(withoutNIV.effectiveTranslationID(readerTranslationID: nil) == 1)
+    }
+
+    /// Nothing has loaded yet, so there is nothing to search
+    @Test func noTranslationsMeansNoTranslationID() {
+        let store = makeStore(SearchingBibleRepository())
+
+        #expect(store.effectiveTranslationID(readerTranslationID: nil) == nil)
+    }
+
+    // MARK: Navbar step 5b: SearchStore starts searches
+
+    /// The first search settles Search's translation; changing the Reader later doesn't affect it
+    @Test func firstSearchKeepsItsTranslation() async {
+        let store = makeStore(SearchingBibleRepository())
+
+        await store.search(for: "shepherd", readerTranslationID: 111)
+        #expect(store.bibleSearchTranslationID == 111)
+
+        await store.search(for: "lamb", readerTranslationID: 222)
+        #expect(store.bibleSearchTranslationID == 111)
+        #expect(store.effectiveTranslationID(readerTranslationID: 222) == 111)
+    }
+
+    /// Tapping "Did you mean" replaces the typed text and sends one search
+    @Test func searchPutsItsTextInTheField() async {
+        let repository = SearchingBibleRepository()
+        let store = makeStore(repository)
+        store.query = "shephard"
+
+        await store.search(for: "shepherd", readerTranslationID: 111)
+
+        #expect(store.query == "shepherd")
+        #expect(repository.searchQueries == ["shepherd"])
+    }
+
+    /// The X button searches for nothing: no request, and Search keeps following the Reader
+    @Test func clearingDoesNotSettleATranslation() async {
+        let repository = SearchingBibleRepository()
+        let store = makeStore(repository)
+
+        await store.search(for: "", readerTranslationID: 111)
+
+        #expect(repository.searchQueries.isEmpty)
+        #expect(store.bibleState == .idle)
+        #expect(store.searchTranslationID == nil)
+        #expect(store.effectiveTranslationID(readerTranslationID: 222) == 222)
+    }
+
+    // MARK: Navbar step 5c: picking a translation in the filter menu
+
+    /// Results in another translation are out of date, so the search runs again in the new one
+    @Test func pickingAnotherTranslationSearchesAgain() async {
+        let repository = SearchingBibleRepository()
+        let store = makeStore(repository)
+        await store.search(for: "shepherd", readerTranslationID: 111)
+
+        await store.selectTranslation(222)
+
+        #expect(store.bibleSearchTranslationID == 222)
+        #expect(repository.searchQueries == ["shepherd", "shepherd"])
+    }
+
+    /// The results on screen already match, so no request is spent
+    @Test func pickingTheSameTranslationSendsNothing() async {
+        let repository = SearchingBibleRepository()
+        let store = makeStore(repository)
+        await store.search(for: "shepherd", readerTranslationID: 111)
+
+        await store.selectTranslation(111)
+
+        #expect(repository.searchQueries == ["shepherd"])
+    }
+
+    /// Typed but not submitted: the pick is remembered, and only submitting sends a search
+    @Test func pickingBeforeSearchingSendsNothing() async {
+        let repository = SearchingBibleRepository()
+        let store = makeStore(repository)
+        store.query = "shepherd"
+
+        await store.selectTranslation(222)
+
+        #expect(repository.searchQueries.isEmpty)
+        #expect(store.effectiveTranslationID(readerTranslationID: 111) == 222)
+    }
+
     // MARK: Helpers
+
+    private func makeTranslation(_ id: Translation.ID, _ abbreviation: String) -> Translation {
+        Translation(id: id,
+                    abbreviation: abbreviation,
+                    title: abbreviation,
+                    languageTag: "en",
+                    license: nil,
+                    promotionalText: nil,
+                    availableBookCodes: [])
+    }
+
+    /// A search store whose catalog has already loaded these translations, in this order
+    private func makeStore(loading translations: [Translation]) async throws -> SearchStore {
+        let repository = FakeBibleRepository(translations: translations)
+        let passageStore = BiblePassageStore(repository: repository,
+                                             passageCache: InMemoryPassageCache(),
+                                             networkStatus: FakeNetworkStatus())
+        let catalogStore = BibleCatalogStore(repository: repository)
+        try await catalogStore.loadTranslations()
+
+        return SearchStore(repository: repository,
+                           libraryStore: LibraryStore(libraryRepository: InMemoryLibraryRepository(),
+                                                      catalogStore: catalogStore,
+                                                      passageStore: passageStore),
+                           bibleCatalogStore: catalogStore,
+                           biblePassageStore: passageStore)
+    }
 
     private func makeStore(_ repository: SearchingBibleRepository,
                            networkStatus: FakeNetworkStatus? = nil,

@@ -5,6 +5,7 @@
 //  Created by Brandon Thomas on 6/27/26.
 //
 
+import SwiftPlatter
 import SwiftUI
 import TipKit
 
@@ -22,10 +23,21 @@ struct ReaderView: View {
     /// What's our current configured theme?
     @Environment(\.readerTheme) private var readerTheme
 
+    /// How much of the bottom does the platter cover?
+    @Environment(\.platterInset) private var platterInset
+
     /// Tracked current TipKit Tip ID (for timer)
     @State private var shownTipID: String?
 
     @State private var lastShownTip: (any Tip)?
+
+    /// Is the passage on screen, rather than a spinner or message?
+    private var isPassageVisible: Bool {
+        readerStore.loadState == .loaded
+        && readerStore.passageLoadState == .loaded
+        && readerStore.selectedReference != nil
+        && readerStore.selectedRenderedPassage != nil
+    }
 
     // MARK: Views
 
@@ -38,74 +50,78 @@ struct ReaderView: View {
 
             // Show corresponding View to current loadState
             // This will automatically refresh when we change @Observable loadState
-            switch readerStore.loadState {
-            case .idle,
-                 .loading:
-                // TODO: continue to show ReaderPassageView but blur+overlay ProgressView while we load new data
-                ProgressView()
-                    .controlSize(.large)
-            case .emptyTranslations:
-                // no translations should never happen
-                ContentUnavailableView(
-                    "Content Unavailable",
-                    systemImage: "text.page.slash",
-                    description: Text("An error occurred while loading Bibles.")
-                )
-            case .emptyBooks:
-                ContentUnavailableView(
-                    "Content Unavailable",
-                    systemImage: "text.page.slash",
-                    description: Text("The selected translation is unavailable.")
-                )
-            case .emptyChapters:
-                ContentUnavailableView(
-                    "Content Unavailable",
-                    systemImage: "text.page.slash",
-                    description: Text("The selected book is unavailable.")
-                )
-            case .offline:
-                offlineView
-            case .failed(let message):
-                ContentUnavailableView(
-                    "Content Unavailable",
-                    systemImage: "text.page.slash",
-                    description: Text(message)
-                )
-            case .loaded:
-                if readerStore.selectedReference != nil {
-                    // we have a selected reference
-                    // Show corresponding View to current passageLoadState
-                    // This will automatically refresh when we change @Observable passageLoadState
-                    switch readerStore.passageLoadState {
-                    case .idle:
-                        ProgressView()
-                            .controlSize(.large)
-                    case .loading:
-                        ProgressView()
-                            .controlSize(.large)
-                    case .offline:
-                        offlineView
-                    case .failed(let message):
-                        ContentUnavailableView(
-                            "Content Unavailable",
-                            systemImage: "text.page.slash",
-                            description: Text(message)
-                        )
-                    case .loaded:
-                        if let renderedPassage = readerStore.selectedRenderedPassage {
-                            ReaderPassageView(renderedPassage: renderedPassage)
-                                .id(readerStore.selectedReference)
-                        } else {
-                            passageUnavailableView
+            Group {
+                switch readerStore.loadState {
+                case .idle,
+                     .loading:
+                    // TODO: continue to show ReaderPassageView but blur+overlay ProgressView while we load new data
+                    ProgressView()
+                        .controlSize(.large)
+                case .emptyTranslations:
+                    // no translations should never happen
+                    ContentUnavailableView(
+                        "Content Unavailable",
+                        systemImage: "text.page.slash",
+                        description: Text("An error occurred while loading Bibles.")
+                    )
+                case .emptyBooks:
+                    ContentUnavailableView(
+                        "Content Unavailable",
+                        systemImage: "text.page.slash",
+                        description: Text("The selected translation is unavailable.")
+                    )
+                case .emptyChapters:
+                    ContentUnavailableView(
+                        "Content Unavailable",
+                        systemImage: "text.page.slash",
+                        description: Text("The selected book is unavailable.")
+                    )
+                case .offline:
+                    offlineView
+                case .failed(let message):
+                    ContentUnavailableView(
+                        "Content Unavailable",
+                        systemImage: "text.page.slash",
+                        description: Text(message)
+                    )
+                case .loaded:
+                    if readerStore.selectedReference != nil {
+                        // we have a selected reference
+                        // Show corresponding View to current passageLoadState
+                        // This will automatically refresh when we change @Observable passageLoadState
+                        switch readerStore.passageLoadState {
+                        case .idle:
+                            ProgressView()
+                                .controlSize(.large)
+                        case .loading:
+                            ProgressView()
+                                .controlSize(.large)
+                        case .offline:
+                            offlineView
+                        case .failed(let message):
+                            ContentUnavailableView(
+                                "Content Unavailable",
+                                systemImage: "text.page.slash",
+                                description: Text(message)
+                            )
+                        case .loaded:
+                            if let renderedPassage = readerStore.selectedRenderedPassage {
+                                ReaderPassageView(renderedPassage: renderedPassage)
+                                    .id(readerStore.selectedReference)
+                            } else {
+                                passageUnavailableView
+                            }
                         }
+                    } else {
+                        // we do NOT have a selected reference
+                        passageUnavailableView
                     }
-                } else {
-                    // we do NOT have a selected reference
-                    passageUnavailableView
                 }
             }
+            // center spinners and messages above the platter; the passage scrolls under it instead
+            .padding(.bottom, isPassageVisible ? 0 : platterInset)
         }
-        // Onboarding tips float above the passage picker (tab bar accessory)
+        // Onboarding tips float above the passage picker (platter)
         // On the ZStack, not inside ReaderPassageView's ScrollView
         // .popoverTip() requires one tap to dismiss + eats touch input on entire bg
         // Ordered group shows 1 tip at a time; any tip that isn't current is nil and
@@ -115,7 +131,7 @@ struct ReaderView: View {
                 VStack(spacing: 0) {
                     if shownTipID != nil && shownTipID == ReaderTips.onboarding.currentTip?.id {
                         Group {
-                            // only while the picker is in the accessory; a verse selection swaps in
+                            // only while the picker is in the platter; a verse selection swaps in
                             // VerseActionsView, and the arrow would point at that instead
                             if readerStore.selectedVerses == nil {
                                 TipView(ReaderTips.onboarding.currentTip as? PassagePickerTip,
@@ -133,7 +149,7 @@ struct ReaderView: View {
                     }
                 }
                 .padding(.horizontal, CGFloat(readerTheme.marginPoints))
-                .padding(.bottom, 8)
+                .padding(.bottom, platterInset + 8)
                 .task(id: ReaderTips.onboarding.currentTip?.id) {
                     // check last tip's resolution
                     var lastShownTipClosedManually: Bool = false

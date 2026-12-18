@@ -5,6 +5,7 @@
 //  Created by Brandon Thomas on 6/27/26.
 //
 
+import SwiftPlatter
 import SwiftUI
 import OSLog
 
@@ -57,6 +58,9 @@ struct LibraryView: View {
     /// if non-nil, we have an existing session and need to open AnnotationEditorSheetView
     @State private var annotationEditor: AnnotationEditor?
 
+    /// How much of the bottom does the platter cover?
+    @Environment(\.platterInset) private var platterInset
+
     // MARK: Properties (Local, Private)
 
     /// First annotation for each unique book code
@@ -106,12 +110,14 @@ struct LibraryView: View {
                         systemImage: "bookmark",
                         description: Text("Tap verses to annotate them.")
                     )
+                    .padding(.bottom, platterInset) // center above the platter
                 } else if !libraryStore.annotations.isEmpty && libraryStore.filteredAndSortedAnnotations.isEmpty {
                     ContentUnavailableView(
                         "No Annotations",
                         systemImage: "bookmark.slash",
                         description: Text("Try adjusting your filters.")
                     )
+                    .padding(.bottom, platterInset) // center above the platter
                 } else {
                     // List of items
                     libraryListView
@@ -161,6 +167,7 @@ struct LibraryView: View {
             content: { editor in
                 AnnotationEditorSheetView(editor: editor,
                                           bibleCatalogStore: catalogStore)
+                .contentMargins(.bottom, 0) // sheets inherit the platter's bottom margin
                 .presentationDragIndicator(.visible)
             }
         )
@@ -185,6 +192,9 @@ struct LibraryView: View {
                              in: .circle)
                 .padding(.bottom, 5)  // outside: margin from the screen edge
                 .padding(.trailing, 20)  // outside: margin from the screen edge
+                // above the platter; offset, not padding, because the list already scrolls clear
+                //   of the platter and only needs room for this button
+                .offset(y: -platterInset)
                 .disabled(!canDelete)
                 // Delete dialog for Edit mode
                 // Count is a non-optional Int so the catalog key uses %lld and can vary by plural

@@ -14,8 +14,23 @@ import OSLog
 @Observable
 final class SearchStore {
 
+    // MARK: Properties
+
     /// What was our last search?
-    var annotationSearchQuery: String = ""
+    var query: String = ""
+
+    /// What's our desired translation filter? (nil = all/not applied)
+    var searchTranslationID: Translation.ID?
+
+    // MARK: Properties (Scope)
+
+    /// Which results are we showing? (Bible, Annotations, Both)
+    ///
+    /// Seeded once from the Settings default, then kept as the user picks
+    var scope: SearchScope = .all
+
+    /// Has the Settings default scope been applied yet?
+    private var hasAppliedDefaultScope: Bool = false
 
     // MARK: Properties (Computed)
 
@@ -26,17 +41,17 @@ final class SearchStore {
 
     var isIdle: Bool {
         bibleState == .idle
-        && annotationSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Computed annotation search results according to current annotationSearchQuery value
+    /// Computed annotation search results according to current query value
     ///
     /// Ordered by date; 
     var annotationResults: [VerseAnnotation] {
         let annotations = libraryStore.annotations
             .sorted(by: { $0.createdAt > $1.createdAt })
 
-        let librarySearch = LibrarySearch(query: annotationSearchQuery)
+        let librarySearch = LibrarySearch(query: query)
         let searchedAnnotations = librarySearch.results(
             in: annotations,
             passageLabel: { bibleCatalogStore.friendlyPassageName(for: $0) },
@@ -103,10 +118,6 @@ final class SearchStore {
     /// Track passage load failures
     private(set) var passageLoadFailures: [BiblePassageKey: LibraryPassageLoadFailure] = [:]
 
-    // MARK: Properties (Private, Shared Search)
-
-
-
     // MARK: Properties (Private, Static)
 
     private static let logger = Logger(subsystem: "SwiftBible", category: "SearchStore")
@@ -125,12 +136,41 @@ final class SearchStore {
 
     // MARK: Functions
 
+    /// Seed scope from the Settings default on the first visit only,
+    /// so later visits keep whatever the user picked in Search
+    func applyDefaultScope(_ defaultScope: SearchScope) {
+        guard !hasAppliedDefaultScope else { return }
+        scope = defaultScope
+        hasAppliedDefaultScope = true
+    }
+
     /// Search a Bible translation for a given text query
     ///
     /// exactText: search the words as typed, without spelling correction ("Search instead for")
-    func submitBibleSearch(_ query: String,
-                           translationID: Translation.ID,
-                           exactText: Bool = false) async {
+    func search(for text: String,
+                readerTranslationID: Translation.ID?,
+                exactText: Bool = false) async {
+        guard let effectiveTranslationID = self.effectiveTranslationID(readerTranslationID: readerTranslationID) else {
+            return
+        }
+        query = text
+        // pin the translation at the first real search so later Reader changes
+        // never change (or re-request) Search's results. A blank search keeps following the Reader
+        let isBlank = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if !isBlank && self.searchTranslationID == nil {
+            self.searchTranslationID = effectiveTranslationID
+        }
+        await self.submitBibleSearch(text,
+                                     translationID: effectiveTranslationID,
+                                     exactText: exactText)
+    }
+
+    /// Search a Bible translation for a given text query
+    ///
+    /// exactText: search the words as typed, without spelling correction ("Search instead for")
+    private func submitBibleSearch(_ query: String,
+                                   translationID: Translation.ID,
+                                   exactText: Bool = false) async {
         // mark this function call for later async cancellation if needed
         let thisSearchNumber = self.latestSearchNumber + 1
         self.latestSearchNumber = thisSearchNumber
@@ -312,6 +352,40 @@ final class SearchStore {
     /// Why a result's chapter could not be loaded, if its last load failed
     func passageLoadFailure(for result: ScriptureSearchResult) -> LibraryPassageLoadFailure? {
         passageLoadFailures[result.passageKey]
+    }
+
+    /// User picked a translation in the Filter menu
+    ///
+    /// Re-runs current search only when its results are in a different translation...
+    /// dont waste API calls. Nothing else (Reader changes, picking the same
+    /// translation again) can start a new request
+    func selectTranslation(_ translationID: Translation.ID?) async {
+        self.searchTranslationID = translationID
+
+        guard let translationID,
+              self.bibleState != .idle,
+              self.bibleSearchTranslationID != translationID,
+              !self.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+
+        await self.submitBibleSearch(self.query,
+                                     translationID: translationID)
+    }
+
+    /// Explicit search translation, else reader selection, else default translation, else first available
+    func effectiveTranslationID(readerTranslationID: Translation.ID?) -> Translation.ID? {
+        if let searchTranslationID {
+            return searchTranslationID
+        }
+        if let readerTranslationID {
+            return readerTranslationID
+        }
+        let translations = bibleCatalogStore.translations
+        let defaultTranslation = translations.first(where: {
+            $0.abbreviation == ReaderStore.defaultTranslationAbbreviation
+        })
+        return defaultTranslation?.id ?? translations.first?.id
     }
 
     // MARK: Functions (Private)

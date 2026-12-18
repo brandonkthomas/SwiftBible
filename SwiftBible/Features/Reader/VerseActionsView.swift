@@ -5,15 +5,13 @@
 //  Created by Brandon Thomas on 7/5/26.
 //
 
+import SwiftPlatter
 import SwiftUI
 import TipKit
 
 struct VerseActionsView: View {
 
     // MARK: Properties (Private)
-
-    /// Is the tab bar accessory currently collapsed or expanded?
-    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
     /// Read appEnvironment.readerStore environment value from current view environment
     ///
@@ -29,7 +27,7 @@ struct VerseActionsView: View {
 
     // MARK: Properties (Private, Dynamic Type)
 
-    // The accessory's height is fixed, so these stop growing at the largest standard size;
+    // The platter row's height is fixed, so these stop growing at the largest standard size;
     // each control shows the Large Content Viewer instead (long press)
 
     private static let actionSymbolBaseSize: CGFloat = 20
@@ -65,8 +63,8 @@ struct VerseActionsView: View {
     // MARK: Properties (Presentations)
 
     // Both are owned and presented by ContentView
-    // On iOS 26.3, tapping tab bar accessory runs in a copy of this view that is never in the
-    //   window, so sheet/popover attached here is dismissed as soon as that copy is released
+    // The platter swaps this view out while collapsing, so sheet/popover attached here would be
+    //   dismissed with it
 
     /// AnnotationEditor session:
     /// if nil, nothing selected;
@@ -77,10 +75,10 @@ struct VerseActionsView: View {
     @Binding var isHighlightPopoverPresented: Bool
 
     /// Pen button's frame in global coordinates; ContentView hangs the highlight popover from it
-    ///
-    /// Not an anchor preference: reading a preference from inside the tab bar accessory breaks
-    ///   the accessory's PassagePickerView <-> VerseActionsView transition
     @Binding var highlightButtonFrame: CGRect?
+
+    /// In the platter's collapsed row, beside the tab icon?
+    let isCompact: Bool
 
     // MARK: Properties (Private, State)
 
@@ -97,10 +95,6 @@ struct VerseActionsView: View {
             return lastSelectionShowedEraser
         }
         return readerStore.selectionContainsHighlight
-    }
-
-    private var isExpandedPlacement: Bool {
-        placement == .expanded || placement == nil
     }
 
     private var chapterAndVersesLabel: String {
@@ -136,16 +130,16 @@ struct VerseActionsView: View {
 
     // MARK: Views
 
-    /// Tab bar accessory for Reader view
+    /// Platter row for Reader view
     ///
     /// Expanded:   \[  X  1:1-3 Selected      Pen  Bookmark  Share  \]
     /// Collapsed:   \[  X  1:1-3      Pen  Bookmark  Share  \]
     var body: some View {
-        HStack(spacing: 15) {
+        HStack(spacing: isCompact ? 12 : 15) {
             // Deselect
             Button(action: {
                 // applies to all views observing this property;
-                // so verse highlights, tabBarAccessory, etc
+                // so verse highlights, platter row, etc
                 withAnimation(.snappy(duration: 0.35)) {
                     readerStore.selectedVerses = nil
                 }
@@ -156,25 +150,27 @@ struct VerseActionsView: View {
             }
             .accessibilityLabel("Deselect Verses")
             .accessibilityShowsLargeContentViewer()
+            .platterMatched(id: "verse.deselect")
 
             // Label
-            // this will smoothly transition when bar is collapsed/expanded in real time
             HStack(spacing: 4) {
-                if isExpandedPlacement,
+                if !isCompact,
                    let selectedBook = readerStore.selectedBook {
                     Text(selectedBook.displayName)
-                        .transition(.blurReplace)
+                        .lineLimit(1)
                 }
 
                 Text(chapterAndVersesLabel)
                     .fixedSize(horizontal: true, vertical: false)
+                    .contentTransition(.numericText())
             }
-            .animation(.snappy(duration: 0.35), value: isExpandedPlacement)
+            .platterMatched(id: "verse.label")
 
-            Spacer()
+            Spacer(minLength: 0)
 
             // Highlight
             highlightAction()
+                .platterMatched(id: "verse.highlight")
 
             // Tags/Note
             Button(action: {
@@ -187,6 +183,7 @@ struct VerseActionsView: View {
             }
             .accessibilityLabel("Notes and Tags") // opens the editor; the icon alone reads as "Bookmark"
             .accessibilityShowsLargeContentViewer()
+            .platterMatched(id: "verse.notes")
 
             // Share
             ShareLink(item: "",
@@ -197,20 +194,18 @@ struct VerseActionsView: View {
                     .labelStyle(.iconOnly)
             }
             .accessibilityShowsLargeContentViewer()
+            .platterMatched(id: "verse.share")
         }
+        // default style would tint the icons with the accent color
+        .buttonStyle(.plain)
         // font, color
         .font(readerTheme.font(fixedSize: labelFontSize, weight: .medium))
         .foregroundStyle(.primary)
         // frame, padding, bounding
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .padding(.leading, isCompact ? 10 : 16)
+        .padding(.trailing, 16)
         .contentShape(Rectangle())
-        // allows transition between this and PassagePickerView on tabBarAccessory
-        .transition(.blurReplace)
-        // allows transition for hiding Label/Spacer based on tabbar collapsed status
-        // TODO: Disabled for now as this causes extra animation overlap + stutter on the 4
-        // rightmost buttons
-//        .animation(.default, value: placement)
         // Remember the eraser state while a selection exists (NOT on deselect) so the
         // closing animation keeps the previous icon
         // Both values are observed: either can change without the other

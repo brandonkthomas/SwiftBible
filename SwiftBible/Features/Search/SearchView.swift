@@ -5,6 +5,7 @@
 //  Created by Brandon Thomas on 6/27/26.
 //
 
+import SwiftPlatter
 import SwiftUI
 
 /// Search tab
@@ -13,27 +14,7 @@ struct SearchView: View {
     /// Called after the reader has been pointed at a result's passage
     var onShowInReader: () -> Void = {}
 
-    /// Focus state for search bar
-    @FocusState var isSearchBarFocused: Bool
-
-    /// When this is incremented, we need to focus the textfield
-    var focusRequest: Int = 0
-
     // MARK: Properties (Private)
-
-    /// What's our current search query?
-    @State private var query: String = ""
-
-    /// What's our current search scope setting?
-    ///
-    /// Overridden on view appear by PreferencesStore
-    @State private var scope: SearchScope = .all
-
-    /// Only allow applying scope from PreferencesStore once
-    @State private var hasAppliedScope: Bool = false
-
-    /// Which translation are we looking for?
-    @State private var searchTranslationID: Translation.ID?
 
     /// Result sections that are collapsed
     @State private var collapsedSections: Set<ResultSection> = []
@@ -52,24 +33,13 @@ struct SearchView: View {
     /// if non-nil, we have an existing session and need to open AnnotationEditorSheetView
     @State private var annotationEditor: AnnotationEditor?
 
-    /// Explicit search translation, else reader selection, else default translation, else first available
-    private var effectiveTranslationID: Translation.ID? {
-        if let searchTranslationID {
-            return searchTranslationID
-        }
-        if let selectedID = readerStore.selectedTranslation?.id {
-            return selectedID
-        }
-        let translations = readerStore.translations
-        let defaultTranslation = translations.first(where: {
-            $0.abbreviation == ReaderStore.defaultTranslationAbbreviation
-        })
-        return defaultTranslation?.id ?? translations.first?.id
-    }
-
     /// Abbreviation of the effective translation, for the Bible section header
     private var effectiveTranslationAbbreviation: String? {
-        readerStore.translations.first(where: { $0.id == effectiveTranslationID })?.abbreviation
+        let effectiveTranslationID = searchStore.effectiveTranslationID(
+            readerTranslationID: readerStore.selectedTranslation?.id)
+        return readerStore.translations.first(where: {
+            $0.id == effectiveTranslationID
+        })?.abbreviation
     }
 
     // MARK: Properties (Proj Env, Private)
@@ -92,6 +62,9 @@ struct SearchView: View {
     /// Read appEnvironment.catalogStore environment value from current view environment
     @Environment(BibleCatalogStore.self) private var bibleCatalogStore: BibleCatalogStore
 
+    /// How much of the bottom does the platter cover?
+    @Environment(\.platterInset) private var platterInset
+
     // MARK: Views
 
     /// Main body
@@ -106,150 +79,16 @@ struct SearchView: View {
                     systemImage: "magnifyingglass",
                     description: Text("Find phrases, verses, or annotations.")
                 )
+                .padding(.bottom, platterInset) // center above the platter
             } else {
                 // ScrollView + LazyVStack rather than List, same as LibraryView: List resizes rows
                 //   around their center, so expanding/collapsing an annotation card jumped
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 16) {
                         // Bible
-                        if scope == .all || scope == .bible {
-                            Section {
-                                if !collapsedSections.contains(.bible) {
-                                    // Corrections
-                                    if let bibleSearchedInsteadFor = searchStore.bibleSearchedInsteadFor {
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            // this is the original typo
-                                            Text("Showing corrected results")
-                                                .font(.footnote)
-                                            Button {
-                                                Task {
-                                                    // search the original words exactly; quotes don't
-                                                    // stop YouVersion's correction, exactText does
-                                                    await triggerSearch(for: bibleSearchedInsteadFor,
-                                                                        applySuggestionCorrection: true,
-                                                                        exactText: true)
-                                                }
-                                            } label: {
-                                                Text("Search instead for “\(bibleSearchedInsteadFor)”?")
-                                                    .foregroundStyle(.accent) // imply interactivity
-                                                    .font(.footnote)
-                                            }
-                                        }
-                                    }
-
-                                    // Suggestions
-                                    if !searchStore.bibleSuggestions.isEmpty {
-                                        // top label
-                                        Text("Did you mean:")
-                                            .font(.footnote)
-                                        // buttons
-                                        ScrollView(.horizontal, showsIndicators: false) {
-                                            HStack {
-                                                ForEach(searchStore.bibleSuggestions, id: \.self) { suggestion in
-                                                    Button {
-                                                        Task {
-                                                            await triggerSearch(for: suggestion,
-                                                                                applySuggestionCorrection: true)
-                                                        }
-                                                    } label: {
-                                                        Text(suggestion)
-                                                            .font(.footnote)
-                                                    }
-                                                    .buttonStyle(.glass)
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Group {
-                                        switch searchStore.bibleState {
-                                        case .idle:
-                                            if !query.isEmpty {
-                                                Text("Press Enter to search.")
-                                                    .foregroundStyle(.secondary)
-                                                    .font(.footnote)
-                                            } else if searchTranslationID == nil {
-                                                ProgressView()
-                                            }
-                                        case .searching:
-                                            ProgressView()
-                                        case .results:
-                                            // All Bible results
-                                            ForEach(searchStore.bibleResults) { result in
-                                                SearchResultRowView(result: result,
-                                                                    query: query,
-                                                                    onPassageViewRequested: {
-                                                    await showInReader(translationID: result.translationID,
-                                                                       bookCode: result.bookCode,
-                                                                       chapter: result.chapter,
-                                                                       verseRange: result.verseRange)
-                                                })
-                                            }
-                                            if searchStore.canLoadMoreBibleResults {
-                                                loadMoreBibleResultsView
-                                            }
-                                        case .empty:
-                                            Text("No Results")
-                                                .foregroundStyle(.secondary)
-                                                .font(.footnote)
-                                        case .unsupported:
-                                            if let searchTranslationID,
-                                               let abbreviation = bibleCatalogStore.translation(for: searchTranslationID)?.abbreviation {
-                                                Text("Search is unavailable for \(abbreviation).")
-                                                    .foregroundStyle(.secondary)
-                                                    .font(.footnote)
-                                            } else {
-                                                Text("Search is unavailable for the selected translation.")
-                                                    .foregroundStyle(.secondary)
-                                                    .font(.footnote)
-                                            }
-                                        case .offline:
-                                            Text("Unable to load results. Please check your internet connection.")
-                                                .foregroundStyle(.secondary)
-                                                .font(.footnote)
-                                        case .failed:
-                                            Text("Unable to load results. Please try again.")
-                                                .foregroundStyle(.secondary)
-                                                .font(.footnote)
-                                        }
-                                    }
-                                }
-                            } header: {
-                                if let effectiveTranslationAbbreviation {
-                                    sectionHeaderView(title: "Bible · \(effectiveTranslationAbbreviation)",
-                                                      section: .bible)
-                                } else {
-                                    sectionHeaderView(title: "Bible", section: .bible)
-                                }
-                            }
-                        }
+                        bibleSection
                         // Annotations
-                        if scope == .all || scope == .annotations {
-                            Section {
-                                Group {
-                                    if !collapsedSections.contains(.annotations) {
-                                        if searchStore.annotationResults.isEmpty {
-                                            Text("No Results")
-                                                .foregroundStyle(.secondary)
-                                                .font(.footnote)
-                                        } else {
-                                            ForEach(searchStore.annotationResults) { annotation in
-                                                // TODO: strong-highlight query match in text
-                                                annotationRowView(annotation: annotation)
-                                                    .task {
-                                                        // Required for annotation to load its associated passage
-                                                        // Prereq for rendering this card's verse
-                                                        // Will use cache rather than API, if possible
-                                                        await libraryStore.loadPassage(for: annotation)
-                                                    }
-                                            }
-                                        }
-                                    }
-                                }
-                            } header: {
-                                sectionHeaderView(title: "Annotations", section: .annotations)
-                            }
-                        }
+                        annotationsSection
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
@@ -260,54 +99,22 @@ struct SearchView: View {
                 //   scope: hides a whole section
                 //   bibleState: a new search replaces the Bible results
                 .scrollPosition($scrollPosition)
-                .onChange(of: query) {
+                .onChange(of: searchStore.query) {
                     scrollPosition.scrollTo(edge: .top)
                 }
-                .onChange(of: scope) {
+                .onChange(of: searchStore.scope) {
                     scrollPosition.scrollTo(edge: .top)
                 }
                 .onChange(of: searchStore.bibleState) {
                     scrollPosition.scrollTo(edge: .top)
                 }
-                // contentMargins, not padding: padding shrinks the ScrollView frame so rows stop above the tab bar
-                .contentMargins(.bottom, 64, for: .scrollContent)
                 // Enables the rows' .swipeActions outside a List (iOS 27+)
                 .swipeActionsContainerIfAvailable()
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            Group {
-                SearchBarView(
-                    text: $query,
-                    scope: $scope,
-                    translations: bibleCatalogStore.translationsByTitle,
-                    selectedTranslationID: Binding(
-                        get: { effectiveTranslationID },
-                        set: { selectSearchTranslation($0) }
-                    ),
-                    isFocused: $isSearchBarFocused,
-                    onTextChange: { text in
-                        searchStore.annotationSearchQuery = text
-                    }, onTextSubmit: { text in
-                        Task {
-                            await triggerSearch(for: text)
-                        }
-                    }
-                )
-            }
-            // match TabBarBottomAccessory as closely as possible
-            .padding(.horizontal, isSearchBarFocused ? 12 : 20)
-            .padding(.bottom, 8)
-        }
         // set
         .onAppear {
-            guard !hasAppliedScope else { return }
-            scope = preferencesStore.defaultSearchScope
-            hasAppliedScope = true
-        }
-        // focus search field on focus request increment
-        .onChange(of: focusRequest) {
-            isSearchBarFocused = true
+            searchStore.applyDefaultScope(preferencesStore.defaultSearchScope)
         }
         .navigationTitle("Search")
         .navigationBarHidden(true)
@@ -336,9 +143,155 @@ struct SearchView: View {
             content: { editor in
                 AnnotationEditorSheetView(editor: editor,
                                           bibleCatalogStore: bibleCatalogStore)
+                .contentMargins(.bottom, 0) // sheets inherit the platter's bottom margin
                 .presentationDragIndicator(.visible)
             }
         )
+    }
+
+    /// Bible results section
+    @ViewBuilder
+    private var bibleSection: some View {
+        if searchStore.scope == .all || searchStore.scope == .bible {
+            Section {
+                if !collapsedSections.contains(.bible) {
+                    // Corrections
+                    if let bibleSearchedInsteadFor = searchStore.bibleSearchedInsteadFor {
+                        VStack(alignment: .leading, spacing: 5) {
+                            // this is the original typo
+                            Text("Showing corrected results")
+                                .font(.footnote)
+                            Button {
+                                Task {
+                                    // search the original words exactly; quotes don't
+                                    // stop YouVersion's correction, exactText does
+                                    await triggerSearch(for: bibleSearchedInsteadFor,
+                                                        exactText: true)
+                                }
+                            } label: {
+                                Text("Search instead for “\(bibleSearchedInsteadFor)”?")
+                                    .foregroundStyle(.accent) // imply interactivity
+                                    .font(.footnote)
+                            }
+                        }
+                    }
+
+                    // Suggestions
+                    if !searchStore.bibleSuggestions.isEmpty {
+                        // top label
+                        Text("Did you mean:")
+                            .font(.footnote)
+                        // buttons
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(searchStore.bibleSuggestions, id: \.self) { suggestion in
+                                    Button {
+                                        Task {
+                                            await triggerSearch(for: suggestion)
+                                        }
+                                    } label: {
+                                        Text(suggestion)
+                                            .font(.footnote)
+                                    }
+                                    .buttonStyle(.glass)
+                                }
+                            }
+                        }
+                    }
+
+                    Group {
+                        switch searchStore.bibleState {
+                        case .idle:
+                            if !searchStore.query.isEmpty {
+                                Text("Press Enter to search.")
+                                    .foregroundStyle(.secondary)
+                                    .font(.footnote)
+                            } else if searchStore.searchTranslationID == nil {
+                                ProgressView()
+                            }
+                        case .searching:
+                            ProgressView()
+                        case .results:
+                            // All Bible results
+                            ForEach(searchStore.bibleResults) { result in
+                                SearchResultRowView(result: result,
+                                                    query: searchStore.query,
+                                                    onPassageViewRequested: {
+                                    await showInReader(translationID: result.translationID,
+                                                       bookCode: result.bookCode,
+                                                       chapter: result.chapter,
+                                                       verseRange: result.verseRange)
+                                })
+                            }
+                            if searchStore.canLoadMoreBibleResults {
+                                loadMoreBibleResultsView
+                            }
+                        case .empty:
+                            Text("No Results")
+                                .foregroundStyle(.secondary)
+                                .font(.footnote)
+                        case .unsupported:
+                            if let searchTranslationID = searchStore.searchTranslationID,
+                               let abbreviation = bibleCatalogStore.translation(for: searchTranslationID)?.abbreviation {
+                                Text("Search is unavailable for \(abbreviation).")
+                                    .foregroundStyle(.secondary)
+                                    .font(.footnote)
+                            } else {
+                                Text("Search is unavailable for the selected translation.")
+                                    .foregroundStyle(.secondary)
+                                    .font(.footnote)
+                            }
+                        case .offline:
+                            Text("Unable to load results. Please check your internet connection.")
+                                .foregroundStyle(.secondary)
+                                .font(.footnote)
+                        case .failed:
+                            Text("Unable to load results. Please try again.")
+                                .foregroundStyle(.secondary)
+                                .font(.footnote)
+                        }
+                    }
+                }
+            } header: {
+                if let effectiveTranslationAbbreviation {
+                    sectionHeaderView(title: "Bible · \(effectiveTranslationAbbreviation)",
+                                      section: .bible)
+                } else {
+                    sectionHeaderView(title: "Bible", section: .bible)
+                }
+            }
+        }
+    }
+
+    /// Annotations results section
+    @ViewBuilder
+    private var annotationsSection: some View {
+        if searchStore.scope == .all || searchStore.scope == .annotations {
+            Section {
+                Group {
+                    if !collapsedSections.contains(.annotations) {
+                        if searchStore.annotationResults.isEmpty {
+                            Text("No Results")
+                                .foregroundStyle(.secondary)
+                                .font(.footnote)
+                        } else {
+                            ForEach(searchStore.annotationResults) { annotation in
+                                // TODO: strong-highlight query match in text
+                                annotationRowView(annotation: annotation)
+                                    .task {
+                                        // Required for annotation to load its associated passage
+                                        // Prereq for rendering this card's verse
+                                        // Will use cache rather than API, if possible
+                                        await libraryStore.loadPassage(for: annotation)
+                                    }
+                            }
+                        }
+                    }
+                }
+            } header: {
+                sectionHeaderView(title: "Annotations", section: .annotations)
+            }
+        }
     }
 
     /// Annotation result card with the same menu, context menu, and swipe actions as LibraryView
@@ -442,46 +395,14 @@ struct SearchView: View {
         onShowInReader()
     }
 
-    /// User picked a translation in the Filter menu
-    ///
-    /// Re-runs current search only when its results are in a different translation...
-    /// dont waste API calls. Nothing else (Reader changes, picking the same
-    /// translation again) can start a new request
-    private func selectSearchTranslation(_ translationID: Translation.ID?) {
-        searchTranslationID = translationID
-
-        guard let translationID,
-              searchStore.bibleState != .idle,
-              searchStore.bibleSearchTranslationID != translationID,
-              !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return
-        }
-
-        Task {
-            await searchStore.submitBibleSearch(query, translationID: translationID)
-        }
-    }
-
-    /// Search for a new query
+    /// Search for a new query; SearchStore also puts it in the search field (e.g. a tapped suggestion)
     ///
     /// exactText: search the words as typed, without the provider's spelling correction
     private func triggerSearch(for query: String,
-                               applySuggestionCorrection: Bool = false,
                                exactText: Bool = false) async {
-        guard let effectiveTranslationID else {
-            return
-        }
-        // pin the translation at the first search so later Reader changes
-        // never change (or re-request) Search's results
-        if searchTranslationID == nil {
-            searchTranslationID = effectiveTranslationID
-        }
-        if applySuggestionCorrection {
-            self.query = query
-        }
-        await searchStore.submitBibleSearch(query,
-                                            translationID: effectiveTranslationID,
-                                            exactText: exactText)
+        await searchStore.search(for: query,
+                                 readerTranslationID: readerStore.selectedTranslation?.id,
+                                 exactText: exactText)
     }
 
     // MARK: Types (Private)
