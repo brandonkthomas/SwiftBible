@@ -69,7 +69,10 @@ struct ListenTimeLeftView: View {
     @Environment(ListenStore.self) private var listenStore: ListenStore
 
     var body: some View {
-        if let secondsLeft = listenStore.secondsLeft {
+        if case .downloading = listenStore.state {
+            Text("Downloading voices...")
+                .lineLimit(1)
+        } else if let secondsLeft = listenStore.secondsLeft {
             // Round up to whole minutes, minimum 1 (e.g. "~2 min")
             // Preferred as the calculation is very inaccurate/jumps around
             let minutesLeft = max(1, Int((secondsLeft / 60).rounded(.up)))
