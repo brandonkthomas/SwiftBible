@@ -276,19 +276,33 @@ struct ListenStoreTests {
         await store.playbackTask?.value
 
         store.updatePosition()
-        #expect(store.currentVerse == nil)
+        #expect(store.currentVerseRange == nil)
 
         output.playedSampleCount = 1_200
         store.updatePosition()
-        #expect(store.currentVerse == 1)
+        #expect(store.currentVerseRange == 1...1)
 
         output.playedSampleCount = 6_599
         store.updatePosition()
-        #expect(store.currentVerse == 1)
+        #expect(store.currentVerseRange == 1...1)
 
         output.playedSampleCount = 6_600
         store.updatePosition()
-        #expect(store.currentVerse == 2)
+        #expect(store.currentVerseRange == 2...2)
+    }
+
+    /// A segment covering combined verses ("16-17") outlines the whole range
+    @Test func currentVerseRangeCoversCombinedVerses() async {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
+        let combined = ListenSegment(verseRange: RenderedVerseRange(startVerse: 16, endVerse: 17),
+                                     text: "For God so loved the world.")
+        store.play(segments: [combined], passage: genesis1)
+        await store.playbackTask?.value
+
+        store.updatePosition()
+
+        #expect(store.currentVerseRange == 16...17)
     }
 
     /// Nothing is being read after stop, so no verse is outlined
@@ -302,7 +316,7 @@ struct ListenStoreTests {
 
         store.stop()
 
-        #expect(store.currentVerse == nil)
+        #expect(store.currentVerseRange == nil)
     }
 
     // MARK: Step 12b
@@ -363,7 +377,7 @@ struct ListenStoreTests {
         store.updatePosition()
         #expect(store.state == .finished)
         #expect(!output.isStarted)
-        #expect(store.currentVerse == nil)
+        #expect(store.currentVerseRange == nil)
     }
 
     /// All scheduled audio has played, but Genesis 1:1 is still waiting to be synthesized:
@@ -395,7 +409,7 @@ struct ListenStoreTests {
 
         output.playedSampleCount = 1_200
 
-        try await waitUntil { store.currentVerse == 1 }
+        try await waitUntil { store.currentVerseRange == 1...1 }
         store.stop()
     }
 
@@ -441,7 +455,7 @@ struct ListenStoreTests {
         store.resume()
         output.playedSampleCount = 1_200
 
-        try await waitUntil { store.currentVerse == 1 }
+        try await waitUntil { store.currentVerseRange == 1...1 }
         store.stop()
     }
 

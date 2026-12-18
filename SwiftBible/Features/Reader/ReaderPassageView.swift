@@ -5,6 +5,7 @@
 //  Created by Brandon Thomas on 6/27/26.
 //
 
+import OSLog
 import SwiftUI
 import TipKit
 
@@ -64,6 +65,8 @@ struct ReaderPassageView: View {
         readerTheme.scriptureDynamicTypeSize(for: systemDynamicTypeSize)
     }
 
+    private static let logger = Logger(subsystem: "SwiftBible", category: "ReaderPassageView")
+
     // MARK: Properties (Verse Selection, Private)
 
     /// Used for reveal effects on verse highlight renders
@@ -97,6 +100,12 @@ struct ReaderPassageView: View {
 
     /// Cross-fade progress for the Listen Mode outline (0 = previous verses, 1 = current verses)
     @State private var speakingProgress: CGFloat = 1
+
+    /// Have we manually interacted w/ the scrollview to cause Listen auto-scroll to be paused temporarily?
+    @State private var listenAutoScrollPaused: Bool = false
+
+    /// Action to take when resuming autoscroll
+    @State private var listenAutoScrollResumeTask: Task<Void, Never>?
 
     // MARK: Views
 
@@ -198,9 +207,46 @@ struct ReaderPassageView: View {
                     revealExternalSelection(scrollProxy: scrollProxy)
                 }
             }
-            // Cross-fade the Listen Mode outline from the previous verses to the current ones
+            // Listen Mode highlights/scrolling
             .onChange(of: listenStore.currentVerseRange, initial: true) { _, newRange in
+                // Cross-fade the Listen Mode outline from the previous verses to the current ones
                 crossFadeSpeakingVerses(to: newRange)
+
+                // Also scroll the current view if needed
+                // Only when playing & we're not selecting something
+                //   & we haven't manually scrolled in the last 10 seconds
+                if listenStore.state == .playing,
+                   readerStore.selectedVerses == nil,
+                   !listenAutoScrollPaused,
+                   let newVerse = newRange?.lowerBound,
+                   let paragraphIndex = renderedPassage.paragraphIndex(containing: newVerse) {
+                    withAnimation(.smooth(duration: 0.8)) {
+                        scrollProxy.scrollTo(paragraphIndex, anchor: .top)
+                    }
+                }
+            }
+            // prevent auto-scrollback for 10s after user manually interacts w/ the scrollview
+            .onScrollPhaseChange { _, newPhase in
+                guard newPhase == .interacting else {
+                    return
+                }
+                listenAutoScrollPaused = true
+
+                // Restart the 10s countdown on every new interaction
+                listenAutoScrollResumeTask?.cancel()
+                listenAutoScrollResumeTask = Task {
+                    Self.logger.debug("Listen Auto-Scroll sleeping for 10 seconds")
+                    do {
+                        try await Task.sleep(for: .seconds(10))
+                    } catch {
+                        return // cancelled by a newer interaction
+                    }
+                    Self.logger.debug("Listen Auto-Scroll resumed")
+                    listenAutoScrollPaused = false
+                }
+            }
+            .onDisappear {
+                listenAutoScrollResumeTask?.cancel()
             }
             // passage view is rebuilt on every open, so this is the main path for external selections
             .onAppear {
