@@ -5,6 +5,7 @@
 //  Created by Brandon Thomas on 2026-11-05.
 //
 
+import Foundation
 import SwiftUI
 
 /// Copyright notice for every available translation, plus a link to each text provider
@@ -15,10 +16,11 @@ struct SettingsAcknowledgmentsView: View {
 
     // MARK: Types (Private)
 
-    /// One Bible text provider and the translations it serves
+    /// One credited provider: Bible text source, or Listen Mode component and its license
     nonisolated private struct Provider: Identifiable {
         let name: String
-        let translations: String?
+        /// Second line: translations served, or license name
+        let subtitle: String?
         let url: URL
 
         var id: String { name }
@@ -33,11 +35,26 @@ struct SettingsAcknowledgmentsView: View {
     /// Crossway requires a link to www.esv.org wherever ESV text is used
     private static let providers: [Provider] = [
         Provider(name: "YouVersion",
-                 translations: nil,
+                 subtitle: nil,
                  url: URL(string: "https://www.youversion.com")!),
         Provider(name: "Crossway",
-                 translations: "ESV",
+                 subtitle: "ESV",
                  url: URL(string: "https://www.esv.org")!)
+    ]
+
+    /// Listen Mode components; each names its license and links to it
+    ///
+    /// xn-ptts is "MIT OR Apache-2.0" (MIT chosen); the Phonon 31m model is Apache 2.0
+    private static let listenProviders: [Provider] = [
+        Provider(name: "Gradium Phonon TTS",
+                 subtitle: "MIT License",
+                 url: URL(string: "https://github.com/gradium-ai/xn-ptts/blob/v0.7.1/LICENSE-MIT")!),
+        Provider(name: "Phonon 31m (English)",
+                 subtitle: "Apache License 2.0",
+                 url: URL(string: "https://huggingface.co/gradium/phonon-31m-en")!),
+        Provider(name: "Phonon Voices",
+                 subtitle: "Gradium Studio",
+                 url: URL(string: "https://studio.gradium.ai/")!)
     ]
 
     // MARK: Views
@@ -54,7 +71,12 @@ struct SettingsAcknowledgmentsView: View {
                     translationRow(translation)
                 }
             } header: {
-                Text("Bible Translations")
+                // Intro text lives in the first header so it scrolls without adding a section gap
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("These translations and technologies make the Bible app possible:")
+                        .font(.footnote)
+                    Text("Bible Translations")
+                }
             } footer: {
                 Text("* Translations marked \"Unavailable\" in the translation picker (NLT, KJV) are not licensed to this app and cannot be used.")
                     .font(.footnote)
@@ -68,8 +90,18 @@ struct SettingsAcknowledgmentsView: View {
             } header: {
                 Text("Bible Text Providers")
             }
+
+            // Listen Mode
+            Section {
+                ForEach(Self.listenProviders) { provider in
+                    providerRow(provider)
+                }
+            } header: {
+                Text("Listen Mode")
+            }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .navigationTitle("Acknowledgments")
         .navigationBarTitleDisplayMode(.inline)
         // opening this view is the user action that allows these requests
@@ -113,8 +145,8 @@ struct SettingsAcknowledgmentsView: View {
                     Text(verbatim: provider.name)
                         .foregroundStyle(.primary)
 
-                    if let translations = provider.translations {
-                        Text(verbatim: translations)
+                    if let subtitle = provider.subtitle {
+                        Text(verbatim: subtitle)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
