@@ -53,12 +53,14 @@ Scripture is requested directly from its licensed providers. Annotations sync th
 ## Screenshots
 
 <div align="center">
-    <img src="Public/MarketingScreenshots/SwiftBible-MarketScrn-1a.png" alt="Reader" width="300">
-    <img src="Public/MarketingScreenshots/SwiftBible-MarketScrn-1b.png" alt="Reader" width="300">
+    <img src="Public/MarketingScreenshots/v1.1/SwiftBible-v1.1-MarketScrn-1a.png" alt="Reader" width="325">
+    <img src="Public/MarketingScreenshots/v1.1/SwiftBible-v1.1-MarketScrn-1b.png" alt="Reader" width="325">
     <br/>
-    <img src="Public/MarketingScreenshots/SwiftBible-MarketScrn-2.png" alt="Highlights and notes" width="300">
-    <img src="Public/MarketingScreenshots/SwiftBible-MarketScrn-3.png" alt="Library" width="300">
+    <img src="Public/MarketingScreenshots/v1.1/SwiftBible-v1.1-MarketScrn-2.png" alt="Highlights" width="325">
+    <img src="Public/MarketingScreenshots/v1.1/SwiftBible-v1.1-MarketScrn-3.png" alt="Notes and tags" width="325">
     <br/>
-    <img src="Public/MarketingScreenshots/SwiftBible-MarketScrn-4.png" alt="Themes" width="300">
-    <img src="Public/MarketingScreenshots/SwiftBible-MarketScrn-5.png" alt="Search" width="300">
+    <img src="Public/MarketingScreenshots/v1.1/SwiftBible-v1.1-MarketScrn-4.png" alt="Listen" width="325">
+    <img src="Public/MarketingScreenshots/v1.1/SwiftBible-v1.1-MarketScrn-5.png" alt="Library" width="325">
+    <br/>
+    <img src="Public/MarketingScreenshots/v1.1/SwiftBible-v1.1-MarketScrn-6.png" alt="Themes" width="325">
 </div>
