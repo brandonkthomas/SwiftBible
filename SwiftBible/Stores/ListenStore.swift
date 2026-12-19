@@ -390,3 +390,20 @@ final class ListenStore {
         }
     }
 }
+
+extension ListenStore.State {
+    var keepsScreenAwake: Bool {
+        switch self {
+        case .playing,
+             .downloading(_),
+             .preparing:
+            true
+        case .paused,
+             .finished,
+             .idle,
+             .needsConstrainedDownloadConfirmation,
+             .failed(_):
+            false
+        }
+    }
+}

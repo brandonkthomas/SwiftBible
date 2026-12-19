@@ -80,15 +80,34 @@ struct ContentView: View {
 
     // MARK: Properties (Private, Reader AutoLock)
 
-    /// local preference
-    @AppStorage(PreferencesStore.disableReaderAutoLockKey) private var disableReaderAutoLockKey = false
+    /// All-in-one calculation for auto-lock
+    private struct AutoLockModifier: ViewModifier {
 
-    /// Is SwiftBible foregrounded?
-    @Environment(\.scenePhase) private var scenePhase
+        /// i.e. selectedTab == .read
+        let isReading: Bool
 
-    /// Auto-lock is suppressed only while actively reading with the preference on
-    private var shouldDisableIdleTimer: Bool {
-        disableReaderAutoLockKey && selectedTab == .read && scenePhase == .active
+        /// Is SwiftBible foregrounded?
+        @Environment(\.scenePhase) private var scenePhase
+
+        @AppStorage(PreferencesStore.disableReaderAutoLockKey)
+        private var disableReaderAutoLockKey = false
+
+        @Environment(ListenStore.self)
+        private var listenStore: ListenStore
+
+        /// Auto-lock is suppressed only while actively reading with the preference on OR while Listen is working
+        private var shouldDisableIdleTimer: Bool {
+            ((disableReaderAutoLockKey && isReading) || listenStore.state.keepsScreenAwake)
+            && scenePhase == .active
+        }
+
+        func body(content: Content) -> some View {
+            content
+            // Reader Auto-Lock
+                .onChange(of: shouldDisableIdleTimer, initial: true) { _, disabled in
+                    UIApplication.shared.isIdleTimerDisabled = disabled
+                }
+        }
     }
 
     // MARK: Properties (Private, Platter)
@@ -254,10 +273,7 @@ struct ContentView: View {
                 await libraryStore.networkConnectionChanged(isConnected: isConnected)
             }
         }
-        // Reader Auto-Lock
-        .onChange(of: shouldDisableIdleTimer, initial: true) { _, disabled in
-            UIApplication.shared.isIdleTimerDisabled = disabled
-        }
+        .modifier(AutoLockModifier(isReading: selectedTab == .read))
     }
 
     // MARK: Views (Platter)
