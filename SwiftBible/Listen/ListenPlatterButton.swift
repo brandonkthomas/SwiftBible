@@ -10,11 +10,14 @@ import SwiftUI
 
 /// Opens and closes Listen Mode from the platter;
 ///
-/// - icon pulses and changes color while audio is playing
+/// - icon is tinted while Listen Mode is open, pulses while audio is playing
 /// - Own view so ListenStore's frequent state changes don't rebuild ContentView
 struct ListenPlatterButton: View {
 
     // MARK: Properties
+
+    /// Listen Mode is open; tints the icon
+    let isActive: Bool
 
     let action: () -> Void
 
@@ -32,7 +35,7 @@ struct ListenPlatterButton: View {
 
         PlatterCircleButton(String(localized: "Listen"),
                             systemImage: "waveform",
-                            isSelected: isPlaying,
+                            isSelected: isActive,
                             action: action)
             .symbolEffect(.variableColor.iterative,
                           options: .repeating,
