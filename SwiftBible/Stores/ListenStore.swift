@@ -84,6 +84,11 @@ final class ListenStore {
         return min(max(elapsed / total, 0), 1)
     }
 
+    /// Index into `segments` of the segment being heard
+    ///
+    /// - Only moves forward (engine reports 0 played samples when stopped)
+    private var currentSegmentIndex = 0
+
     /// How many segments do we have?
     private var segments: [ListenSegment] = []
 
@@ -113,6 +118,12 @@ final class ListenStore {
         self.output.onSystemPause = { [weak self] in
             if case .playing = self?.state {
                 self?.pause()
+            }
+        }
+
+        self.output.onEngineStopped = { [weak self] in
+            if case .playing = self?.state {
+                self?.restartFromCurrentSegment()
             }
         }
     }
@@ -300,6 +311,7 @@ final class ListenStore {
         output.stop()
 
         currentVerseRange = nil
+        currentSegmentIndex = 0
         timeline = ListenTimeline()
         secondsLeft = nil
         segments = []
@@ -327,14 +339,31 @@ final class ListenStore {
         }
     }
 
+    /// Re-speaks the passage from the start of the segment being heard
+    /// Used when audio route changes (headphones connect) which stops engine and drops its queued audio
+    func restartFromCurrentSegment() {
+        guard case .playing = state, let passage else { return }
+
+        // capture before play() calls stop(), which resets the index
+        let remainingSegments = Array(segments.dropFirst(currentSegmentIndex))
+
+        play(segments: remainingSegments,
+             passage: passage)
+    }
+
     /// Computes current timeline segment from played sample time, then assigns that segment's
-    /// start verse to self.currentVerse
+    /// start verse to self.currentVerseRange
     func updatePosition() {
         let playedSampleCount = output.playedSampleCount
 
         // current verse
         let segment = timeline.segment(atSample: playedSampleCount)
         self.currentVerseRange = segment?.verseRange?.closedRange
+
+        // index is same for `segments` and `segmentStarts`
+        if let index = timeline.segmentStarts.lastIndex(where: { $0.startSample <= playedSampleCount }) {
+            currentSegmentIndex = max(currentSegmentIndex, index)
+        }
 
         // seconds remaining
         let synthesizedSegmentCount = timeline.segmentStarts.count

@@ -797,6 +797,98 @@ struct ListenStoreTests {
         #expect(!output.isPaused)
     }
 
+    /// Connecting headphones can stop the engine and drop its queued audio, so the rest of the passage
+    /// is spoken again from the start of the verse being read
+    @Test func restartBeginsAtCurrentSegment() async {
+        let engine = FakeSpeechEngine()
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: FakeListenModel(engine: engine), networkStatus: FakeNetworkStatus(),
+                                output: output)
+        store.play(segments: [title, verse1, verse2], passage: genesis1)
+        await store.playbackTask?.value
+        output.playedSampleCount = 3_000
+        store.updatePosition()
+
+        store.restartFromCurrentSegment()
+        await store.playbackTask?.value
+
+        #expect(store.state == .playing)
+        #expect(store.passage == genesis1)
+        #expect(engine.spokenTexts == [title.text, verse1.text, verse2.text, verse1.text, verse2.text])
+        #expect(store.timeline.segmentStarts.map(\.segment) == [verse1, verse2])
+    }
+
+    /// A stopped engine reports 0 samples played. The store may read that before it restarts, and must
+    /// still restart at verse 2 rather than at the title
+    @Test func restartIgnoresPositionOfStoppedEngine() async {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
+        store.play(segments: [title, verse1, verse2], passage: genesis1)
+        await store.playbackTask?.value
+        output.playedSampleCount = 6_600
+        store.updatePosition()
+        output.playedSampleCount = 0
+        store.updatePosition()
+
+        store.restartFromCurrentSegment()
+        await store.playbackTask?.value
+
+        #expect(store.timeline.segmentStarts.map(\.segment) == [verse2])
+    }
+
+    /// A new passage starts at its own beginning, not where the last one stopped
+    @Test func restartAfterNewPlayBeginsAtFirstSegment() async {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
+        store.play(segments: [title, verse1, verse2], passage: genesis1)
+        await store.playbackTask?.value
+        output.playedSampleCount = 6_600
+        store.updatePosition()
+
+        store.play(segments: [verse1, verse2], passage: genesis2)
+        await store.playbackTask?.value
+        store.restartFromCurrentSegment()
+        await store.playbackTask?.value
+
+        #expect(store.passage == genesis2)
+        #expect(store.timeline.segmentStarts.map(\.segment) == [verse1, verse2])
+    }
+
+    /// Nothing starts on its own when the user isn't listening
+    @Test func restartWhilePausedOrIdleDoesNothing() async {
+        let engine = FakeSpeechEngine()
+        let store = ListenStore(model: FakeListenModel(engine: engine), networkStatus: FakeNetworkStatus(),
+                                output: FakeListenAudioOutput())
+
+        store.restartFromCurrentSegment()
+        #expect(store.state == .idle)
+
+        store.play(segments: [title, verse1], passage: genesis1)
+        await store.playbackTask?.value
+        store.pause()
+        store.restartFromCurrentSegment()
+        await store.playbackTask?.value
+
+        #expect(store.state == .paused)
+        #expect(engine.spokenTexts == [title.text, verse1.text])
+    }
+
+    /// Connecting headphones stops the engine; the store starts again at the verse being read
+    @Test func engineStoppedWhilePlayingRestarts() async {
+        let output = FakeListenAudioOutput()
+        let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(), output: output)
+        store.play(segments: [title, verse1, verse2], passage: genesis1)
+        await store.playbackTask?.value
+        output.playedSampleCount = 3_000
+        store.updatePosition()
+
+        output.simulateEngineStopped()
+        await store.playbackTask?.value
+
+        #expect(store.state == .playing)
+        #expect(store.timeline.segmentStarts.map(\.segment) == [verse1, verse2])
+    }
+
     /// The output holds the store's callback; that must not keep the store alive
     @Test func outputDoesNotKeepStoreAlive() {
         let output = FakeListenAudioOutput()

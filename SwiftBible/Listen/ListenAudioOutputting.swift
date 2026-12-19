@@ -18,6 +18,9 @@ protocol ListenAudioOutputting: AnyObject {
     /// What should we do when the system requests a pause?
     var onSystemPause: (() -> Void)? { get set }
 
+    /// What should we do when the system stops the engine?
+    var onEngineStopped: (() -> Void)? { get set }
+
     /// Begin playing
     func start() async throws
 

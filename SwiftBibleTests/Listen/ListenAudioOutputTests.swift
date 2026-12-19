@@ -111,6 +111,22 @@ struct ListenAudioOutputTests {
         #expect(systemPauseCount == 1)
     }
 
+    /// report comes after `post` returns Until then the old engine is still waiting on the
+    /// notification, and replacing it there can deadlock
+    @Test func engineConfigurationChangeReportsEngineStopped() async throws {
+        let output = ListenAudioOutput()
+        var engineStoppedCount = 0
+        output.onEngineStopped = { engineStoppedCount += 1 }
+
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: nil)
+        #expect(engineStoppedCount == 0)
+
+        for _ in 0..<2_000 where engineStoppedCount == 0 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(engineStoppedCount == 1)
+    }
+
     /// NotificationCenter holds the observer blocks; they must not keep the output alive
     @Test func observersDoNotKeepOutputAlive() {
         weak var weakOutput: ListenAudioOutput?

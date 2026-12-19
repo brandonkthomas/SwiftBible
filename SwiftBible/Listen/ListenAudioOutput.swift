@@ -59,8 +59,11 @@ final class ListenAudioOutput: ListenAudioOutputting {
     /// Keep track of last state upon pause
     private var pausedSampleTime: Int = 0
 
-    /// Called when system pauses audio (interruption began, headphones unplugged)
+    /// Called when system pauses audio (interruption began / other media source)
     var onSystemPause: (() -> Void)?
+
+    /// Called when system stops audio (audio source changed)
+    var onEngineStopped: (() -> Void)?
 
     /// Audio session interruption + route change observers; removed on deinit
     private var observerTokens: [any NSObjectProtocol] = []
@@ -203,7 +206,34 @@ final class ListenAudioOutput: ListenAudioOutputting {
             }
         }
 
-        observerTokens = [interruptionToken, routeChangeToken]
+        // object: nil because each play() builds a new engine
+        let configurationChangeToken = center.addObserver(forName: .AVAudioEngineConfigurationChange,
+                                                          object: nil,
+                                                          queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handleEngineConfigurationChange()
+            }
+        }
+
+        observerTokens = [interruptionToken, routeChangeToken, configurationChangeToken]
+    }
+
+    /// Reports stopped engine once notification has been delivered
+    ///
+    /// old engine waits for observer block to return.. replacing it inside the block can deadlock
+    private func handleEngineConfigurationChange() {
+        let stoppedEngine = graph?.engine
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+
+            // already replaced by an earlier notification, or still running: ignore the extras
+            guard self.graph?.engine === stoppedEngine,
+                  self.graph?.engine.isRunning != true else {
+                return
+            }
+            self.onEngineStopped?()
+        }
     }
 
     /// Interruption handler

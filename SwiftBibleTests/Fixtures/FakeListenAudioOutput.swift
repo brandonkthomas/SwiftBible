@@ -32,6 +32,15 @@ final class FakeListenAudioOutput: ListenAudioOutputting {
         onSystemPause?()
     }
 
+    /// Set by `ListenStore`; real output calls this when engine stops itself
+    var onEngineStopped: (() -> Void)?
+
+    /// What the real output does when connecting headphones stops the engine
+    func simulateEngineStopped() {
+        playedSampleCount = 0
+        onEngineStopped?()
+    }
+
     func start() throws {
         isStarted = true
         isPaused = false
