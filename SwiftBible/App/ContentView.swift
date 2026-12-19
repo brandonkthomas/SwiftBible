@@ -171,13 +171,14 @@ struct ContentView: View {
         // Zoom only on iOS 27+: it crashed on iOS 26.3 when the label was in the system tab bar's
         //   accessory, and hasn't been tried there since
         .sheet(isPresented: $isPassagePickerPresented) {
-            if #available(iOS 27.0, *) {
-                PassagePickerSheetView()
-                    .navigationTransition(.zoom(sourceID: PassagePickerView.presentationID,
-                                                in: passagePickerNamespace))
-            } else {
-                PassagePickerSheetView()
-            }
+            PassagePickerSheetView()
+//            if #available(iOS 27.0, *) {
+//                PassagePickerSheetView()
+//                    .navigationTransition(.zoom(sourceID: PassagePickerView.presentationID,
+//                                                in: passagePickerNamespace))
+//            } else {
+//                PassagePickerSheetView()
+//            }
         }
         // Annotation editor: same reason as the passage picker
         .sheet(item: $annotationEditor,
@@ -290,8 +291,9 @@ struct ContentView: View {
     @ViewBuilder
     private var platterAccessories: some View {
         if preferencesStore.showListenMode {
-            ListenPlatterButton(action: listenButtonTapped)
-                // hidden, not removed, so the tab bar keeps its width
+            ListenPlatterButton(isActive: isPlatterListenActive,
+                                action: listenButtonTapped)
+                // hidden so tab bar keeps its width
                 .platterHidden(isListenButtonHidden)
         }
 
