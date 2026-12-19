@@ -25,8 +25,6 @@ struct ListenStoreTests {
     private let verse2 = ListenSegment(verseRange: RenderedVerseRange(startVerse: 2),
                                        text: "And the earth was without form, and void.")
 
-    // MARK: Step 10a
-
     /// Nothing plays until `play(segments:)` is called
     @Test func startsIdle() {
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(),
@@ -34,8 +32,6 @@ struct ListenStoreTests {
 
         #expect(store.state == .idle)
     }
-
-    // MARK: Step 10b
 
     /// Each segment is spoken in order and every chunk is scheduled as it arrives
     @Test func playSchedulesSegmentsInOrder() async {
@@ -53,7 +49,7 @@ struct ListenStoreTests {
         #expect(output.scheduledSampleCounts == [1_200, 1_920, 1_920, 1_560])
     }
 
-    /// Each segment starts where the previous one's audio ended, so step 12 can find the verse
+    /// Each segment starts where the previous one's audio ended, so `updatePosition()` can find the verse
     /// being played from the played position
     @Test func playRecordsTimeline() async {
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(),
@@ -68,8 +64,6 @@ struct ListenStoreTests {
         ])
         #expect(store.timeline.totalSampleCount == 6_600)
     }
-
-    // MARK: Step 10c
 
     /// After the passage is synthesized, stop drops the scheduled audio and the timeline, and stops
     /// the output (the fake clears what it recorded, like the real one)
@@ -140,8 +134,6 @@ struct ListenStoreTests {
         #expect(store.timeline.segmentStarts.isEmpty)
     }
 
-    // MARK: Step 10d
-
     /// Pause and resume only toggle the output; scheduled audio and the timeline stay as they were
     @Test func pauseThenResumeContinues() async {
         let output = FakeListenAudioOutput()
@@ -160,7 +152,7 @@ struct ListenStoreTests {
         #expect(store.timeline.totalSampleCount == 6_600)
     }
 
-    /// Step 17 pauses whenever the app leaves the foreground, even when nothing is playing;
+    /// `ListenModeModifier` pauses whenever the app leaves the foreground, even when nothing is playing;
     /// that must not turn idle into paused
     @Test func pauseWhileIdleDoesNothing() {
         let output = FakeListenAudioOutput()
@@ -171,8 +163,6 @@ struct ListenStoreTests {
         #expect(store.state == .idle)
         #expect(!output.isPaused)
     }
-
-    // MARK: Step 11a
 
     /// Playing another passage (or the same one from the start) replaces the first: the first
     /// task is cancelled before it speaks anything, and only the second passage is scheduled
@@ -215,8 +205,6 @@ struct ListenStoreTests {
         #expect(output.scheduledSampleCounts == [1_200])
         #expect(store.timeline.segmentStarts == [ListenTimeline.SegmentStart(segment: title, startSample: 0)])
     }
-
-    // MARK: Step 11b
 
     /// 7,200 characters is 720,000 samples from the fake engine: exactly the 30 s look-ahead
     private let longVerse = ListenSegment(verseRange: RenderedVerseRange(startVerse: 1),
@@ -264,8 +252,6 @@ struct ListenStoreTests {
         #expect(engine.spokenTexts.count == 1)
         #expect(store.timeline.segmentStarts.isEmpty)
     }
-
-    // MARK: Step 12a
 
     /// Title is samples 0-1,199 (no verse), verse 1 is 1,200-6,599, verse 2 starts at 6,600.
     /// The test moves the fake's played position by hand, then asks the store to read it
@@ -319,8 +305,6 @@ struct ListenStoreTests {
         #expect(store.currentVerseRange == nil)
     }
 
-    // MARK: Step 12b
-
     /// Everything is synthesized: time left is the unplayed audio, divided by the rate.
     /// Title + Genesis 1:1 is 6,600 samples (0.275 s at 24,000 per second)
     @Test func secondsLeftCountsUnplayedAudio() async throws {
@@ -359,8 +343,6 @@ struct ListenStoreTests {
         #expect(store.secondsLeft == nil)
     }
 
-    // MARK: Step 12c
-
     /// Every segment is synthesized; once the last sample (6,599) has played, playback is finished
     /// and the output is stopped, which releases the audio session for other apps
     @Test func finishesAfterLastSampleIsPlayed() async {
@@ -395,8 +377,6 @@ struct ListenStoreTests {
         #expect(store.state == .playing)
         store.stop()
     }
-
-    // MARK: Step 12d
 
     /// Nobody calls `updatePosition()` here: the store's own polling task picks up the new
     /// played position
@@ -459,8 +439,6 @@ struct ListenStoreTests {
         store.stop()
     }
 
-    // MARK: Step 13b
-
     /// The chosen voice is set on the engine before the first segment is spoken
     @Test func voiceIsSetBeforeSpeaking() async {
         let engine = FakeSpeechEngine()
@@ -505,8 +483,6 @@ struct ListenStoreTests {
         #expect(store.state == .playing)
         #expect(try #require(store.secondsLeft) == 6_600.0 / 24_000 / 1.5)
     }
-
-    // MARK: Step 14b
 
     /// Play prepares first (the model loads inside the playback task), then plays
     @Test func preparesThenPlays() async {
@@ -558,8 +534,6 @@ struct ListenStoreTests {
         #expect(model.loadCount == 2)
     }
 
-    // MARK: Step 14c
-
     /// Not installed: download (progress shown in the state), then load and play.
     /// The next play finds it installed and doesn't download again
     @Test(.timeLimit(.minutes(1))) func notInstalledDownloadsThenPlays() async throws {
@@ -604,8 +578,6 @@ struct ListenStoreTests {
         #expect(model.installCount == 2)
     }
 
-    // MARK: Step 14d
-
     /// Offline with no model: fails at once, without trying the download or the load
     @Test func offlineWithoutModelFails() async {
         let model = FakeListenModel()
@@ -649,8 +621,6 @@ struct ListenStoreTests {
 
         #expect(store.state == .failed(.offline))
     }
-
-    // MARK: Step 14e-2
 
     /// Low Data Mode with no model: asks before the download; nothing is downloaded, loaded or started
     @Test func lowDataModeAsksBeforeDownloading() async {
@@ -714,8 +684,6 @@ struct ListenStoreTests {
         #expect(model.installCount == 0)
     }
 
-    // MARK: Step 14f
-
     /// Not enough free space with no model: fails without downloading, loading or starting output
     @Test func notEnoughSpaceFails() async {
         let model = FakeListenModel()
@@ -760,8 +728,6 @@ struct ListenStoreTests {
         #expect(store.state == .playing)
     }
 
-    // MARK: Step 15a
-
     /// Play remembers which passage it is reading; stop forgets it
     @Test func playRemembersPassage() async {
         let store = ListenStore(model: FakeListenModel(), networkStatus: FakeNetworkStatus(),
@@ -804,8 +770,6 @@ struct ListenStoreTests {
         #expect(store.passage == genesis1)
     }
 
-    // MARK: Step 15b
-
     /// A system pause (phone call, Siri, headphones unplugged) while playing acts like the Pause
     /// button, so Play continues from there
     @Test func systemPauseWhilePlayingPauses() async {
@@ -845,8 +809,6 @@ struct ListenStoreTests {
 
         #expect(weakStore == nil)
     }
-
-    // MARK: Ship step 3
 
     /// Auto-Lock pauses Listen, so the screen stays on while audio is playing or on its way.
     /// Downloading counts: a locked phone suspends the app and the download with it

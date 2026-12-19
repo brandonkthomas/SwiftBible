@@ -11,10 +11,8 @@ import Testing
 
 /// The protocol has no behavior of its own. These tests use it only through
 /// `any SpeechSynthesizing`, so they compile only when its shape matches what `ListenStore`
-/// (steps 10-15) will call
+/// calls
 struct SpeechSynthesizingTests {
-
-    // MARK: Step 8a
 
     /// "In the beginning God created the heaven and the earth." is 54 characters x 100 = 5,400
     /// samples: two full 1,920-sample chunks, then the 1,560 left over

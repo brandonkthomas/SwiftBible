@@ -12,8 +12,6 @@ import Testing
 /// Hosted tests: `Bundle.main` is the app, so these check the files that actually ship
 struct ListenVoiceTests {
 
-    // MARK: Step 7
-
     /// Phonon names a voice after its file ("Martha.safetensors" -> "Martha"), so each raw value
     /// must match a file name exactly. The order is the picker's order, default voice first
     @Test func voiceNames() {

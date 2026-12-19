@@ -6,7 +6,7 @@
 import Testing
 @testable import SwiftBible
 
-/// Navbar step 1: AppTab names every tab once, for ContentView and the new bottom platter
+/// AppTab names every tab once, for ContentView and the new bottom platter
 @MainActor
 struct AppTabTests {
 

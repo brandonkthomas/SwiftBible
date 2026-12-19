@@ -982,7 +982,7 @@ struct PreferencesStoreTests {
         #expect(store.defaultSearchScope == .all)
     }
 
-    // MARK: Listen Mode (step 13a)
+    // MARK: Listen Mode
 
     /// Fresh install: Listen Mode shown, Heath, normal speed
     @Test func listenDefaults() throws {

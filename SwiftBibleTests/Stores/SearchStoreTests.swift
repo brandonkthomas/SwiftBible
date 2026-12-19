@@ -7,7 +7,7 @@ import Foundation
 import Testing
 @testable import SwiftBible
 
-/// Search steps 5a-5d and 7: SearchStore runs a submitted Bible search, pages it, loads verse text,
+/// SearchStore runs a submitted Bible search, pages it, loads verse text,
 /// filters saved annotations as you type, and exposes its state
 @MainActor
 struct SearchStoreTests {
@@ -493,7 +493,7 @@ struct SearchStoreTests {
         #expect(store.isIdle)
     }
 
-    // MARK: Navbar step 4b: the Settings default is only a starting point
+    // MARK: The Settings default is only a starting point
 
     /// The first visit to Search starts with the scope chosen in Settings
     @Test func firstVisitUsesDefaultScope() {
@@ -515,7 +515,7 @@ struct SearchStoreTests {
         #expect(store.scope == .all)
     }
 
-    // MARK: Navbar step 5a: which translation Search uses
+    // MARK: Which translation Search uses
 
     /// Search follows the Reader's translation until one is picked for Search itself
     @Test func pickedTranslationWinsOverReader() async throws {
@@ -544,7 +544,7 @@ struct SearchStoreTests {
         #expect(store.effectiveTranslationID(readerTranslationID: nil) == nil)
     }
 
-    // MARK: Navbar step 5b: SearchStore starts searches
+    // MARK: SearchStore starts searches
 
     /// The first search settles Search's translation; changing the Reader later doesn't affect it
     @Test func firstSearchKeepsItsTranslation() async {
@@ -583,7 +583,7 @@ struct SearchStoreTests {
         #expect(store.effectiveTranslationID(readerTranslationID: 222) == 222)
     }
 
-    // MARK: Navbar step 5c: picking a translation in the filter menu
+    // MARK: Picking a translation in the filter menu
 
     /// Results in another translation are out of date, so the search runs again in the new one
     @Test func pickingAnotherTranslationSearchesAgain() async {

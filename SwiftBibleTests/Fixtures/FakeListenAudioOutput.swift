@@ -7,7 +7,7 @@
 
 @testable import SwiftBible
 
-/// Stands in for `ListenAudioOutput` in `ListenStore` tests (steps 10-15); no audio hardware.
+/// Stands in for `ListenAudioOutput` in `ListenStore` tests; no audio hardware.
 /// Records what was scheduled; tests move `playedSampleCount` by hand to simulate playback
 @MainActor
 final class FakeListenAudioOutput: ListenAudioOutputting {
@@ -24,7 +24,7 @@ final class FakeListenAudioOutput: ListenAudioOutputting {
     /// act at an exact point during synthesis
     var onSchedule: ((Int) -> Void)?
 
-    /// Set by `ListenStore`; the real output calls it when the system pauses audio (step 15b)
+    /// Set by `ListenStore`; the real output calls it when the system pauses audio
     var onSystemPause: (() -> Void)?
 
     /// What the real output does for a phone call, Siri, or headphones unplugged

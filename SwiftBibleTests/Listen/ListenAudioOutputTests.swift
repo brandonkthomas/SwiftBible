@@ -9,11 +9,9 @@ import AVFoundation
 import Testing
 @testable import SwiftBible
 
-/// Only the pure parts are unit tested; playing audio is a device check (step 22)
+/// Only the pure parts are unit tested; playing audio is a device check
 @MainActor
 struct ListenAudioOutputTests {
-
-    // MARK: Step 9b
 
     /// Phonon speaks mono Float32 at 24,000 samples per second
     @Test func formatMatchesPhonon() {
@@ -41,9 +39,7 @@ struct ListenAudioOutputTests {
         #expect(ListenAudioOutput.buffer(from: []) == nil)
     }
 
-    // MARK: Step 9d-2
-
-    /// The speed slider's range (step 17): half speed to double speed
+    /// The speed slider's range: half speed to double speed
     @Test func rateRange() {
         #expect(ListenAudioOutput.rateRange == 0.5...2.0)
     }
@@ -64,14 +60,12 @@ struct ListenAudioOutputTests {
         #expect(output.rate == 0.5)
     }
 
-    // MARK: Step 9d-3
-
     /// Nothing has played yet: the engine isn't running, so there is no render time to read
     @Test func playedSampleCountStartsAtZero() {
         #expect(ListenAudioOutput().playedSampleCount == 0)
     }
 
-    /// `ListenStore` (steps 10-15) holds the real output as `any ListenAudioOutputting`
+    /// `ListenStore` holds the real output as `any ListenAudioOutputting`
     @Test func conformsToListenAudioOutputting() {
         let output: any ListenAudioOutputting = ListenAudioOutput()
 
@@ -80,8 +74,6 @@ struct ListenAudioOutputTests {
         #expect(output.rate == 1.5)
         #expect(output.playedSampleCount == 0)
     }
-
-    // MARK: Step 15c
 
     /// A call or Siri starting (interruption began) reports a system pause; the interruption
     /// ending doesn't (the user resumes with Play)

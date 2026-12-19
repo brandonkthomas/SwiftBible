@@ -41,7 +41,7 @@ struct NetworkMonitorTests {
         #expect(await monitor.isOnline == false)
     }
 
-    // MARK: Low Data Mode (Listen step 14e-1)
+    // MARK: Low Data Mode
 
     /// With no reading yet, the connection counts as not constrained
     @Test func isConstrainedIsFalseUntilFirstReading() {

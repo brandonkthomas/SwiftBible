@@ -7,7 +7,7 @@
 
 @testable import SwiftBible
 
-/// Stands in for `PhononListenModel` in `ListenStore` tests (step 14): no download, no Core ML.
+/// Stands in for `PhononListenModel` in `ListenStore` tests: no download, no Core ML.
 /// Installed by default; `install` reports `progressValues`, then marks itself installed
 @MainActor
 final class FakeListenModel: ListenModelProviding {

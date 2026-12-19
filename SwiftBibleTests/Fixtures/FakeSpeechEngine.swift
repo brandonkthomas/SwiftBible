@@ -9,7 +9,7 @@ import Foundation
 import Synchronization
 @testable import SwiftBible
 
-/// Stands in for `PhononSpeechEngine` in `ListenStore` tests (steps 10-15); there is no model in
+/// Stands in for `PhononSpeechEngine` in `ListenStore` tests; there is no model in
 /// tests. Each text becomes `samplesPerCharacter` silent samples per character, streamed in
 /// chunks of at most `chunkSize` samples (80 ms at 24,000 per second, like Phonon)
 nonisolated final class FakeSpeechEngine: SpeechSynthesizing {

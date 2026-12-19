@@ -10,11 +10,9 @@ import Testing
 
 /// The protocol has no behavior of its own. These tests use it only through
 /// `any ListenAudioOutputting`, so they compile only when its shape matches what `ListenStore`
-/// (steps 10-15) will call
+/// calls
 @MainActor
 struct ListenAudioOutputtingTests {
-
-    // MARK: Step 9a
 
     /// Two 80 ms chunks (1,920 samples each at 24,000 per second) and a shorter last chunk
     @Test func scheduleAfterStart() async throws {

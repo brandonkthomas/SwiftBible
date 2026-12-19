@@ -6,7 +6,7 @@
 import Testing
 @testable import SwiftBible
 
-/// Navbar step 2a: which row sits above the tab bar, if any
+/// Which row sits above the tab bar, if any
 @MainActor
 struct PlatterTopRowTests {
 

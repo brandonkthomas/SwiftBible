@@ -609,7 +609,7 @@ struct ReaderStoreTests {
         #expect(store.selectedVerses == nil)
     }
 
-    // MARK: Listen Mode (step 17a)
+    // MARK: Listen Mode
 
     /// Nothing selected yet: there is no passage for Listen Mode to read
     @Test func selectedPassageKeyIsNilBeforeLoading() {

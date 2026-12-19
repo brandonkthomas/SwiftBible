@@ -183,8 +183,6 @@ struct ListenModelInstallerTests {
         }
     }
 
-    // MARK: Step 21c
-
     /// ListenModel/ can be downloaded again, so it stays out of device and iCloud backups.
     /// The flag goes on ListenModel/ itself, because removeOldVersions() keeps that folder and
     /// replaces the version folders inside it

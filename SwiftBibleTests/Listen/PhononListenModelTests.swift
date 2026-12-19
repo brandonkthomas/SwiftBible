@@ -13,8 +13,6 @@ import Testing
 @MainActor
 struct PhononListenModelTests {
 
-    // MARK: Step 14a
-
     /// An empty folder holds no model
     @Test func emptyDirectoryIsNotInstalled() {
         let rootDirectory = FileManager.default.temporaryDirectory
@@ -45,8 +43,6 @@ struct PhononListenModelTests {
 
         #expect(models.map(\.isInstalled) == [true, false])
     }
-
-    // MARK: Step 14f
 
     /// The zip (137,300,950 bytes) and the extracted model (325 MB) are on disk together during
     /// install, so the required space covers both. Compared in bytes, the unit of
