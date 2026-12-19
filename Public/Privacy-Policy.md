@@ -1,8 +1,8 @@
 ## Privacy Policy
 
-**Effective December 17, 2026**
+**Effective December 19, 2026**
 
-SwiftBible is a free Bible reader for iPhone and iPad. I do not operate a server for the app, and I do not collect, sell, or share your personal information. The app has no accounts, advertising, analytics, or tracking.
+SwiftBible is a free Bible reader for iPhone. I do not operate a server for the app, and I do not collect, sell, or share your personal information. The app has no accounts, advertising, analytics, or tracking.
 
 ### Bible text and search requests
 
