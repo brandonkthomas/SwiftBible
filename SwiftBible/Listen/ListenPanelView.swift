@@ -124,7 +124,8 @@ struct ListenPanelView: View {
                   systemImage: prefStore.listenAutoAdvanceChapter
                   ? "arrowshape.bounce.forward.fill"
                   : "arrowshape.bounce.forward")
-            .actionLabelStyle(iconSize: frameSize18 * 1.25, frameSize: max(32, frameSize26))
+            .actionLabelStyle(iconSize: frameSize18 * 1.25,
+                              frameSize: max(32, frameSize26))
         }
     }
 
@@ -142,9 +143,10 @@ struct ListenPanelView: View {
         } label: {
             Label(title,
                   systemImage: prefStore.listenAutoScroll
-                  ? "hand.draw.fill"
-                  : "hand.draw")
-            .actionLabelStyle(iconSize: frameSize18 * 1.25, frameSize: max(32, frameSize26))
+                  ? "arrow.up.and.down.circle.fill"
+                  : "arrow.up.and.down.circle")
+            .actionLabelStyle(iconSize: frameSize18 * 1.25,
+                              frameSize: max(32, frameSize26))
         }
     }
 
@@ -161,7 +163,8 @@ struct ListenPanelView: View {
             }
         } label: {
             Label(title, systemImage: "person.wave.2")
-                .actionLabelStyle(iconSize: frameSize18 * 1.25, frameSize: max(32, frameSize26))
+                .actionLabelStyle(iconSize: frameSize18 * 1.25,
+                                  frameSize: max(32, frameSize26))
         }
     }
 
@@ -172,13 +175,21 @@ struct ListenPanelView: View {
         return Button {
             isRatePopoverPresented = true
         } label: {
+            let rate = (prefStore.listenRate * 10).rounded() / 10
             Label(title,
-                  systemImage: (prefStore.listenRate * 10).rounded() / 10 != 1 // round to .1
-                  ? "gauge.with.needle.fill"
-                  : "gauge.with.needle")
-            .actionLabelStyle(iconSize: frameSize18 * 1.25, frameSize: max(32, frameSize26))
+                  systemImage: rate <= 0.60 // round to .1
+                  ? "gauge.with.dots.needle.0percent"
+                  : rate <= 0.99
+                    ? "gauge.with.dots.needle.33percent"
+                    : rate == 1
+                        ? "gauge.with.dots.needle.50percent"
+                        : rate >= 1.8
+                            ? "gauge.with.dots.needle.100percent"
+                            : "gauge.with.dots.needle.67percent")
+            .actionLabelStyle(iconSize: frameSize18 * 1.25,
+                              frameSize: max(32, frameSize26))
         }
-        .popover(isPresented: $isRatePopoverPresented) {
+        .popover(isPresented: $isRatePopoverPresented, arrowEdge: .bottom) {
             let percent = prefStore.listenRate.formatted(.percent.precision(.fractionLength(0)))
 
             VStack(spacing: 12) {
