@@ -845,4 +845,20 @@ struct ListenStoreTests {
 
         #expect(weakStore == nil)
     }
+
+    // MARK: Ship step 3
+
+    /// Auto-Lock pauses Listen, so the screen stays on while audio is playing or on its way.
+    /// Downloading counts: a locked phone suspends the app and the download with it
+    @Test(arguments: [ListenStore.State.downloading(0.5), .preparing, .playing])
+    func keepsScreenAwakeWhileWorking(state: ListenStore.State) {
+        #expect(state.keepsScreenAwake)
+    }
+
+    /// Nothing is playing or on its way, so the phone may lock as usual
+    @Test(arguments: [ListenStore.State.idle, .paused, .finished,
+                      .needsConstrainedDownloadConfirmation, .failed(.offline)])
+    func allowsAutoLockWhenNotWorking(state: ListenStore.State) {
+        #expect(!state.keepsScreenAwake)
+    }
 }

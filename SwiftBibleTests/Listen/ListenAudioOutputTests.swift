@@ -49,7 +49,7 @@ struct ListenAudioOutputTests {
     }
 
     /// Starts at normal speed; values inside the range are kept, values outside are pulled to the
-    /// nearest end. Only builds the graph, so no audio hardware is needed
+    /// nearest end. No graph exists yet, so no audio hardware is needed
     @Test func rateIsClamped() {
         let output = ListenAudioOutput()
         #expect(output.rate == 1)

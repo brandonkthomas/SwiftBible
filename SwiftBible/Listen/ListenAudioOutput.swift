@@ -9,9 +9,7 @@ import AVFoundation
 import Foundation
 import OSLog
 
-/// Audio graph via AVAudioEngine (+ connected nodes)
-///
-/// playerNode (plays queued buffers) -> unitTimePitch (speed, pitch kept) -> mainMixerNode (speaker)
+/// Plays Phonon's audio through an AVAudioEngine graph
 final class ListenAudioOutput: ListenAudioOutputting {
 
     // MARK: Properties
@@ -26,10 +24,10 @@ final class ListenAudioOutput: ListenAudioOutputting {
     /// What rate of speed are we currently speaking at?
     var rate: Float {
         get {
-            unitTimePitch.rate
+            currentRate
         } set {
-            let clampedRate = min(max(newValue, Self.rateRange.lowerBound), Self.rateRange.upperBound)
-            unitTimePitch.rate = clampedRate
+            currentRate = min(max(newValue, Self.rateRange.lowerBound), Self.rateRange.upperBound)
+            graph?.unitTimePitch.rate = currentRate
         }
     }
 
@@ -37,7 +35,8 @@ final class ListenAudioOutput: ListenAudioOutputting {
     /// Otherwise, what is the paused position?
     var playedSampleCount: Int {
         get {
-            if let engineTime = playerNode.lastRenderTime,
+            if let playerNode = graph?.playerNode,
+               let engineTime = playerNode.lastRenderTime,
                let playerTime = playerNode.playerTime(forNodeTime: engineTime) {
                 return Int(playerTime.sampleTime)
             } else {
@@ -48,14 +47,14 @@ final class ListenAudioOutput: ListenAudioOutputting {
 
     // MARK: Properties (Private)
 
-    /// Owns the graph and talks to the audio hardware
-    private let engine = AVAudioEngine()
+    /// Only exists from start() to stop()
+    ///
+    /// Building it opens the device's audio output, which pauses other apps' audio. This object is
+    /// created at launch, so it must not own a graph until something plays
+    private var graph: Graph?
 
-    /// Plays buffers in the order they're scheduled
-    private let playerNode = AVAudioPlayerNode()
-
-    /// Changes playback speed without changing pitch (`rate` used in step 9d)
-    private let unitTimePitch = AVAudioUnitTimePitch()
+    /// Applied to each new graph
+    private var currentRate: Float = 1
 
     /// Keep track of last state upon pause
     private var pausedSampleTime: Int = 0
@@ -71,14 +70,7 @@ final class ListenAudioOutput: ListenAudioOutputting {
 
     // MARK: Init
 
-    /// Builds the graph; the engine is started in step 9c
     init() {
-        engine.attach(playerNode)
-        engine.attach(unitTimePitch)
-        engine.connect(playerNode, to: unitTimePitch, format: Self.format)
-        // main mixer node is built-in final stop before we hit the audio device (speaker)
-        engine.connect(unitTimePitch, to: engine.mainMixerNode, format: Self.format)
-
         observeSystemPauses()
     }
 
@@ -116,7 +108,7 @@ final class ListenAudioOutput: ListenAudioOutputting {
         guard let buffer = Self.buffer(from: samples) else {
             return
         }
-        playerNode.scheduleBuffer(buffer)
+        graph?.playerNode.scheduleBuffer(buffer)
     }
 
     /// Begin playback
@@ -128,18 +120,32 @@ final class ListenAudioOutput: ListenAudioOutputting {
         } else {
             try AVAudioSession.sharedInstance().setActive(true)
         }
+
+        // stopped while activating? hand audio back instead of starting
+        if Task.isCancelled {
+            self.tryReleaseAudio()
+            throw CancellationError()
+        }
+
+        let graph = Graph(format: Self.format)
+        graph.unitTimePitch.rate = currentRate
+        self.graph = graph
         try self.startAudio()
     }
 
     /// Stop playback
     func stop() {
-        // free up engine before trying to stop it
-        playerNode.stop()
-        engine.stop()
-        self.tryReleaseAudio()
-
         // reset current state
         self.pausedSampleTime = 0
+
+        // never started, so there's no audio to give back
+        guard let graph else { return }
+
+        // free up engine before trying to stop it
+        graph.playerNode.stop()
+        graph.engine.stop()
+        self.graph = nil
+        self.tryReleaseAudio()
     }
 
     /// Pause playback at current position
@@ -148,8 +154,8 @@ final class ListenAudioOutput: ListenAudioOutputting {
         self.pausedSampleTime = self.playedSampleCount
 
         // free up engine before trying to pause it
-        playerNode.pause()
-        engine.pause()
+        graph?.playerNode.pause()
+        graph?.engine.pause()
         self.tryReleaseAudio()
     }
 
@@ -163,8 +169,9 @@ final class ListenAudioOutput: ListenAudioOutputting {
     // MARK: Functions (Private)
 
     private func startAudio() throws {
-        try engine.start()
-        playerNode.play()
+        guard let graph else { return }
+        try graph.engine.start()
+        graph.playerNode.play()
     }
 
     /// Reports interruptions and route changes
@@ -230,6 +237,38 @@ final class ListenAudioOutput: ListenAudioOutputting {
             } catch {
                 Self.logger.error("Failed to deactivate shared AVAudioSession: \(error.localizedDescription)")
             }
+        }
+    }
+}
+
+// MARK: Types (Private)
+
+private extension ListenAudioOutput {
+
+    /// Audio graph via AVAudioEngine (+ connected nodes)
+    ///
+    /// playerNode (plays queued buffers) -> unitTimePitch (speed, pitch kept) -> mainMixerNode (speaker)
+    struct Graph {
+
+        // MARK: Properties
+
+        /// Owns the graph and talks to the audio hardware
+        let engine = AVAudioEngine()
+
+        /// Plays buffers in the order they're scheduled
+        let playerNode = AVAudioPlayerNode()
+
+        /// Changes playback speed without changing pitch
+        let unitTimePitch = AVAudioUnitTimePitch()
+
+        // MARK: Init
+
+        init(format: AVAudioFormat) {
+            engine.attach(playerNode)
+            engine.attach(unitTimePitch)
+            engine.connect(playerNode, to: unitTimePitch, format: format)
+            // main mixer node is built-in final stop before we hit the audio device (speaker)
+            engine.connect(unitTimePitch, to: engine.mainMixerNode, format: format)
         }
     }
 }
