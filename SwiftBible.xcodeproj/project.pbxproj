@@ -32,12 +32,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		85222CA030D4D79E000A697E /* SwiftPlatter.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; name = SwiftPlatter.xctestplan; path = ../SwiftPlatter/SwiftPlatter.xctestplan; sourceTree = "<group>"; };
 		852A8D9E309451BB00B25CB3 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; name = Localizable.xcstrings; path = SwiftBible/Localizable.xcstrings; sourceTree = "<group>"; };
 		8539B6722FEEE6C0007FC718 /* SwiftBible.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwiftBible.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8539B67F2FEEE6C0007FC718 /* SwiftBibleTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SwiftBibleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8539B6892FEEE6C0007FC718 /* SwiftBibleUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SwiftBibleUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		8564EDF530D4D11E00715653 /* SwiftPlatter */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = SwiftPlatter; path = ../SwiftPlatter; sourceTree = "<group>"; };
 		85BBD28B2FF0EC9B00C2FE15 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		85BF06BD30AEA9B300BFC441 /* SwiftBible.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = SwiftBible.xctestplan; sourceTree = "<group>"; };
 		85BF06BE30AEA9E300BFC441 /* SwiftBibleUI.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = SwiftBibleUI.xctestplan; sourceTree = "<group>"; };
@@ -105,8 +103,6 @@
 		8539B6692FEEE6C0007FC718 = {
 			isa = PBXGroup;
 			children = (
-				8564EDF530D4D11E00715653 /* SwiftPlatter */,
-				85222CA030D4D79E000A697E /* SwiftPlatter.xctestplan */,
 				85BF06BE30AEA9E300BFC441 /* SwiftBibleUI.xctestplan */,
 				85BF06BD30AEA9B300BFC441 /* SwiftBible.xctestplan */,
 				85E9A3FE30AB5BE8003A6153 /* PrivacyInfo.xcprivacy */,
@@ -237,7 +233,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				85D055AD30B74F9A0063D2CC /* XCRemoteSwiftPackageReference "xn-ptts" */,
-				8564EDF230D4D11E00715653 /* XCLocalSwiftPackageReference "../SwiftPlatter" */,
+				8564EDF230D4D11E00715653 /* XCRemoteSwiftPackageReference "SwiftPlatter" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 8539B6732FEEE6C0007FC718 /* Products */;
@@ -465,6 +461,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				ASSETCATALOG_COMPILER_OPTIMIZATION = space;
 				CODE_SIGN_ENTITLEMENTS = SwiftBible/SwiftBible.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -520,6 +518,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				ASSETCATALOG_COMPILER_OPTIMIZATION = space;
 				CODE_SIGN_ENTITLEMENTS = SwiftBible/SwiftBible.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -717,14 +717,15 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCLocalSwiftPackageReference section */
-		8564EDF230D4D11E00715653 /* XCLocalSwiftPackageReference "../SwiftPlatter" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = ../SwiftPlatter;
-		};
-/* End XCLocalSwiftPackageReference section */
-
 /* Begin XCRemoteSwiftPackageReference section */
+		8564EDF230D4D11E00715653 /* XCRemoteSwiftPackageReference "SwiftPlatter" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/brandonkthomas/SwiftPlatter.git";
+			requirement = {
+				kind = revision;
+				revision = 11491f74b99e83a83fec76774b9e36f1d42d827e;
+			};
+		};
 		85D055AD30B74F9A0063D2CC /* XCRemoteSwiftPackageReference "xn-ptts" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/gradium-ai/xn-ptts.git";
@@ -738,6 +739,7 @@
 /* Begin XCSwiftPackageProductDependency section */
 		8564EDF330D4D11E00715653 /* SwiftPlatter */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = 8564EDF230D4D11E00715653 /* XCRemoteSwiftPackageReference "SwiftPlatter" */;
 			productName = SwiftPlatter;
 		};
 		85D055AE30B74F9A0063D2CC /* ptts */ = {

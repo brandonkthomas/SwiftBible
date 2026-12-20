@@ -35,9 +35,6 @@
          <TestPlanReference
             reference = "container:SwiftBibleUI.xctestplan">
          </TestPlanReference>
-         <TestPlanReference
-            reference = "container:../SwiftPlatter/SwiftPlatter.xctestplan">
-         </TestPlanReference>
       </TestPlans>
       <Testables>
          <TestableReference
