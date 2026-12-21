@@ -62,5 +62,5 @@ Scripture is requested directly from its licensed providers. Annotations sync th
     <img src="Public/MarketingScreenshots/v1.1/SwiftBible-v1.1-MarketScrn-4.png" alt="Listen" width="325">
     <img src="Public/MarketingScreenshots/v1.1/SwiftBible-v1.1-MarketScrn-5.png" alt="Library" width="325">
     <br/>
-    <img src="Public/MarketingScreenshots/v1.1/SwiftBible-v1.1-MarketScrn-6.png" alt="Themes" width="325">
+    <img src="Public/MarketingScreenshots/v1.2/SwiftBible-v1.2-MarketScrn-6.png" alt="Themes" width="325">
 </div>

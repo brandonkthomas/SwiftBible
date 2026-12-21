@@ -8,7 +8,20 @@
     {
       "appearance" : "dark",
       "value" : {
-        "automatic-gradient" : "srgb:0.24314,0.16078,0.20392,1.00000"
+        "linear-gradient" : [
+          "srgb:0.12549,0.12157,0.12549,1.00000",
+          "srgb:0.24314,0.16078,0.20392,1.00000"
+        ],
+        "orientation" : {
+          "start" : {
+            "x" : 0.5,
+            "y" : 0
+          },
+          "stop" : {
+            "x" : 0.5,
+            "y" : 1
+          }
+        }
       }
     }
   ],

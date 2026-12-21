@@ -56,7 +56,7 @@ struct SettingsView: View {
                         NavigationLink {
                             SettingsSearchView()
                         } label: {
-                            settingsRow(title: "Search",
+                            settingsRow(title: "Search", 
                                         symbol: "magnifyingglass",
                                         rightSymbol: nil,
                                         color: Color(.systemGray2))
@@ -73,6 +73,17 @@ struct SettingsView: View {
                                         symbol: "paintbrush.fill",
                                         rightSymbol: nil,
                                         color: .blue)
+                        }
+                        // App Icon
+                        NavigationLink {
+                            SettingsAppIconView()
+                        } label: {
+                            settingsRow(title: "App Icon",
+                                        symbol: "app.translucent",
+                                        rightSymbol: nil,
+                                        color: Color(hue: 0.463,
+                                                     saturation: 0.756,
+                                                     brightness: 0.733))
                         }
                         // Language
                         NavigationLink {

@@ -15,6 +15,8 @@ struct SettingsAboutView: View {
     @ScaledMetric(relativeTo: .body) private var imageSize72: CGFloat = 64
     @ScaledMetric(relativeTo: .body) private var imageSize96: CGFloat = 96
 
+    @Environment(\.colorScheme) private var systemColorScheme
+
     // MARK: Properties (Private)
 
     /// Picked once per appearance; a computed property would re-roll on every
@@ -136,10 +138,10 @@ struct SettingsAboutView: View {
     private var horizontalBrandingAndVersion: some View {
         HStack(spacing: 16) {
             // App Icon
-            Image(.aboutIcon)
-                .resizable()
-                .frame(width: imageSize72, height: imageSize72)
-                .clipShape(.rect)
+            AppIconPreview(choice: .init(alternateIconName: UIApplication.shared.alternateIconName),
+                           appearance: systemColorScheme,
+                           size: imageSize72,
+                           usesGlassEffect: false)
 
             // App Title + Version
             VStack(alignment: .leading) {
@@ -155,17 +157,6 @@ struct SettingsAboutView: View {
                 }
             }
         }
-    }
-
-    /// Loads the primary app icon using the file name Xcode writes into Info.plist.
-    private static var appIcon: UIImage? {
-        guard let icons = Bundle.main.infoDictionary?["CFBundleIcons"] as? [String: Any],
-              let primary = icons["CFBundlePrimaryIcon"] as? [String: Any],
-              let files = primary["CFBundleIconFiles"] as? [String],
-              let name = files.last else {
-            return nil
-        }
-        return UIImage(named: name)
     }
 }
 
