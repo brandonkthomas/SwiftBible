@@ -24,6 +24,12 @@ struct LibraryRowViewData {
     /// Optional reason for load failure
     let passageLoadFailure: LibraryPassageLoadFailure?
 
+    /// Color of the highlight on the same verses (the annotation's own color if it's a highlight)
+    let rangeHighlightColor: VerseAnnotationHighlightColor?
+
+    /// Content types already on the same verses (including this annotation's own)
+    let rangeContentTypes: Set<AnnotationContentType>
+
     init(annotation: VerseAnnotation,
          bibleCatalogStore: BibleCatalogStore,
          libraryStore: LibraryStore) {
@@ -38,5 +44,7 @@ struct LibraryRowViewData {
         self.passageLabel = bibleCatalogStore.friendlyPassageName(for: annotation)
         self.translationLabel = bibleCatalogStore.translation(for: annotation.translationID)?.abbreviation ?? ""
         self.passageLoadFailure = libraryStore.passageLoadFailure(for: annotation)
+        self.rangeHighlightColor = libraryStore.rangeHighlight(for: annotation)?.highlightColor
+        self.rangeContentTypes = libraryStore.rangeContentTypes(for: annotation)
     }
 }

@@ -17,8 +17,9 @@ struct LibraryRowView: View {
     /// Is this row selected? (nil = not selecting)
     let isRowSelected: Bool?
 
-    /// What should we do when we need to change this row (annotation)'s highlight color?
-    let onHighlightColorChangeRequested: (VerseAnnotationHighlightColor) -> Void
+    /// What should we do when we need to set the highlight color on this row's verses?
+    /// (adds one if this row isn't a highlight; nil removes it)
+    let onHighlightColorChangeRequested: (VerseAnnotationHighlightColor?) -> Void
 
     /// What should we do when we need to delete this row (annotation)?
     let onDeleteRequested: () -> Void
@@ -72,11 +73,7 @@ struct LibraryRowView: View {
                 }
                 .tint(Color(.systemRed))
                 Button {
-                    if data.annotation.content.type == .highlight {
-                        isHighlightPopoverPresented = true
-                    } else {
-                        onAnnotationEditorRequested()
-                    }
+                    editAnnotation()
                 } label: {
                     Label("Edit", systemImage: "pencil")
                 }
@@ -106,9 +103,9 @@ struct LibraryRowView: View {
                     onHighlightColorChangeRequested(color)
                 },
                 onDeleteRequested: {
-                    onDeleteRequested()
+                    onHighlightColorChangeRequested(nil)
                 },
-                existingHighlightColors: data.annotation.highlightColor.map { [$0] }
+                existingHighlightColors: data.rangeHighlightColor.map { [$0] }
             )
         })
         // Selection state
@@ -201,14 +198,13 @@ struct LibraryRowView: View {
 
             // Edit Annotation
             Button {
-                if data.annotation.content.type == .highlight {
-                    isHighlightPopoverPresented = true
-                } else {
-                    onAnnotationEditorRequested()
-                }
+                editAnnotation()
             } label: {
                 Label("Edit Annotation", systemImage: "pencil")
             }
+
+            // Add a missing annotation kind on the same verses (convenience)
+            addMissingAnnotationButtons
 
             // Delete
             Button(role: .destructive) {
@@ -226,6 +222,55 @@ struct LibraryRowView: View {
             }
         } message: {
             Text("This annotation will be permanently deleted.")
+        }
+    }
+
+    // MARK: Functions (Private)
+
+    /// Is this row a highlight (vs. note/tags)?
+    private var isHighlight: Bool {
+        data.annotation.content.type == .highlight
+    }
+
+    /// Opens the editor for this row's own kind: highlight popover or AnnotationEditorSheetView
+    private func editAnnotation() {
+        if isHighlight {
+            isHighlightPopoverPresented = true
+        } else {
+            onAnnotationEditorRequested()
+        }
+    }
+
+    /// Offers each kind missing on the same verses (this row's own kind counts as present);
+    /// hidden when nothing is missing
+    ///
+    /// Note/tags open the editor (it edits both together); highlight opens the popover
+    @ViewBuilder
+    private var addMissingAnnotationButtons: some View {
+        let existing = data.rangeContentTypes
+        let hasNote = existing.contains(.note)
+        let hasTags = existing.contains(.tags)
+
+        if !existing.contains(.highlight) {
+            Button {
+                isHighlightPopoverPresented = true
+            } label: {
+                Label("Add Highlight", systemImage: "pencil.line")
+            }
+        }
+
+        if !(hasNote && hasTags) {
+            Button {
+                onAnnotationEditorRequested()
+            } label: {
+                if hasNote {
+                    Label("Add Tags", systemImage: "bookmark")
+                } else if hasTags {
+                    Label("Add Note", systemImage: "bookmark")
+                } else {
+                    Label("Add Tags/Note", systemImage: "bookmark")
+                }
+            }
         }
     }
 }

@@ -301,8 +301,7 @@ struct SearchView: View {
             isRowSelected: nil, // Search has no selection mode
             onHighlightColorChangeRequested: { color in
                 let didChange = withAnimation(.snappy(duration: 0.35)) {
-                    libraryStore.changeHighlightColor(annotation.id,
-                                                      color: color)
+                    libraryStore.setRangeHighlight(color, for: annotation)
                 }
                 didHighlightColorChangeFail = !didChange
             },

@@ -11,6 +11,26 @@ import TipKit
 
 struct VerseActionsView: View {
 
+    // MARK: Properties (Presentations)
+
+    // Both are owned and presented by ContentView
+    // The platter swaps this view out while collapsing, so sheet/popover attached here would be
+    //   dismissed with it
+
+    /// AnnotationEditor session:
+    /// if nil, nothing selected;
+    /// if non-nil, ContentView opens AnnotationEditorSheetView
+    @Binding var annotationEditor: AnnotationEditor?
+
+    /// Is the highlight color popover showing? Presented by ContentView
+    @Binding var isHighlightPopoverPresented: Bool
+
+    /// Pen button's frame in global coordinates; ContentView hangs the highlight popover from it
+    @Binding var highlightButtonFrame: CGRect?
+
+    /// In the platter's collapsed row, beside the tab icon?
+    let isCompact: Bool
+
     // MARK: Properties (Private)
 
     /// Read appEnvironment.readerStore environment value from current view environment
@@ -59,26 +79,6 @@ struct VerseActionsView: View {
     private var labelFontSize: CGFloat {
         ScaledMetricLimit.capped(scaledLabelFontSize, base: Self.labelFontBaseSize)
     }
-
-    // MARK: Properties (Presentations)
-
-    // Both are owned and presented by ContentView
-    // The platter swaps this view out while collapsing, so sheet/popover attached here would be
-    //   dismissed with it
-
-    /// AnnotationEditor session:
-    /// if nil, nothing selected;
-    /// if non-nil, ContentView opens AnnotationEditorSheetView
-    @Binding var annotationEditor: AnnotationEditor?
-
-    /// Is the highlight color popover showing? Presented by ContentView
-    @Binding var isHighlightPopoverPresented: Bool
-
-    /// Pen button's frame in global coordinates; ContentView hangs the highlight popover from it
-    @Binding var highlightButtonFrame: CGRect?
-
-    /// In the platter's collapsed row, beside the tab icon?
-    let isCompact: Bool
 
     // MARK: Properties (Private, State)
 

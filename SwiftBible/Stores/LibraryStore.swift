@@ -234,6 +234,54 @@ final class LibraryStore {
         }
     }
 
+    /// Highlight covering the same verses as an annotation (the annotation itself if it's a highlight)
+    func rangeHighlight(for annotation: VerseAnnotation) -> VerseAnnotation? {
+        if annotation.content.type == .highlight {
+            return annotation
+        }
+        return rangeAnnotations(for: annotation).first { $0.content.type == .highlight }
+    }
+
+    /// Content types present on the same verses as an annotation (including its own)
+    func rangeContentTypes(for annotation: VerseAnnotation) -> Set<AnnotationContentType> {
+        Set(rangeAnnotations(for: annotation).map(\.content.type))
+            .union([annotation.content.type])
+    }
+
+    /// Set the highlight on an annotation's verses: changes an existing one, or creates one
+    /// (so note/tag rows can add a highlight); nil removes it
+    func setRangeHighlight(_ color: VerseAnnotationHighlightColor?,
+                           for annotation: VerseAnnotation) -> Bool {
+        let existing = rangeHighlight(for: annotation)
+
+        switch (color, existing) {
+        case (nil, nil):
+            return true
+        case (nil, let existing?):
+            return delete(existing.id)
+        case (let color?, let existing?):
+            return changeHighlightColor(existing.id, color: color)
+        case (let color?, nil):
+            guard let reference = ScriptureReference(translationID: annotation.translationID,
+                                                     bookCode: annotation.bookCode,
+                                                     chapter: annotation.chapter),
+                  let highlight = VerseAnnotation(reference: reference,
+                                                  selectedVerses: annotation.verseRange,
+                                                  content: .highlight(color)) else {
+                Self.logger.error("Unable to build highlight for annotation ID '\(annotation.id)'")
+                return false
+            }
+            do {
+                try libraryRepository.save(highlight)
+                load()
+                return true
+            } catch {
+                Self.logger.error("Unable to add highlight for annotation ID '\(annotation.id)': \(error.localizedDescription)")
+                return false
+            }
+        }
+    }
+
     /// Request deletion of an annotation
     func delete(_ id: VerseAnnotation.ID) -> Bool {
         do {
@@ -285,6 +333,16 @@ final class LibraryStore {
     }
 
     // MARK: Functions (Private)
+
+    /// Annotations covering exactly the same verses as an annotation
+    private func rangeAnnotations(for annotation: VerseAnnotation) -> [VerseAnnotation] {
+        annotations.filter {
+            $0.translationID == annotation.translationID
+            && $0.bookCode == annotation.bookCode
+            && $0.chapter == annotation.chapter
+            && $0.verseRange == annotation.verseRange
+        }
+    }
 
     /// Map VerseAnnotation -> BiblePassageKey
     private func passageKey(for annotation: VerseAnnotation) -> BiblePassageKey {
