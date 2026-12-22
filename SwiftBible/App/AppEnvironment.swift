@@ -71,6 +71,20 @@ final class AppEnvironment {
         #endif
     }
 
+    /// True when launched with `-reviewPromptDisabled` (DEBUG builds only)
+    private static var reviewPromptDisabledFlagExists: Bool {
+#if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-uiTestFixtures")
+#else
+        false
+#endif
+    }
+
+    /// Should we enable the App Store Review Prompt timer/tracking/etc?
+    static var isReviewPromptEnabled: Bool {
+        !reviewPromptDisabledFlagExists && !isRunningTests && !isUsingUITestFixtures
+    }
+
     /// Library store is in memory (seeded) rather than on disk
     private static var usesInMemoryLibrary: Bool {
         isSeedingLibrary || isUsingUITestFixtures
@@ -281,6 +295,13 @@ final class AppEnvironment {
             } catch {
                 Self.logger.error("Failed to initialize TipKit: \(error.localizedDescription)")
             }
+        }
+
+        // ReviewPrompt
+        if Self.isReviewPromptEnabled {
+            var reviewPrompt = ReviewPrompt.load(from: UserDefaults.standard)
+            reviewPrompt.recordLaunch()
+            reviewPrompt.save(to: UserDefaults.standard)
         }
     }
 }

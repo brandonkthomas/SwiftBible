@@ -273,7 +273,10 @@ struct ContentView: View {
                 await libraryStore.networkConnectionChanged(isConnected: isConnected)
             }
         }
+        // Auto-Lock (from either Listen or Preferences)
         .modifier(AutoLockModifier(isReading: selectedTab == .read))
+        // Review Prompt usage tracking
+        .modifier(ReviewPromptModifier(isReading: selectedTab == .read))
     }
 
     // MARK: Views (Platter)

@@ -37,6 +37,8 @@ final class SwiftBibleVoiceOverUITests: XCTestCase {
         continueAfterFailure = false
 
         app = XCUIApplication()
+        // keeps the Rate App dialog from covering the Reader during VoiceOver runs
+        app.launchArguments = ["-disableReviewPrompt"]
         app.launch()
 
         XCTAssertTrue(app.buttons["Next Chapter"].waitForExistence(timeout: 30),
