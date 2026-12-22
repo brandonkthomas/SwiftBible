@@ -63,13 +63,17 @@ struct SearchBarView: View {
         return HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.primary)
-            TextField("Search", text: $store.query)
-                .focused(isFocused)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .onSubmit {
-                    submit()
-                }
+                .font(.system(.body, weight: .medium))
+            TextField(text: $store.query, label: {
+                Text("Search")
+                    .foregroundStyle(Color.secondary)
+            })
+            .focused(isFocused)
+            .submitLabel(.search)
+            .autocorrectionDisabled()
+            .onSubmit {
+                submit()
+            }
 
             // Clear the text only; Bible results stay until the next search
             if !searchStore.query.isEmpty {
