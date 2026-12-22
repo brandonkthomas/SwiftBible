@@ -722,8 +722,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/brandonkthomas/SwiftPlatter.git";
 			requirement = {
-				kind = revision;
-				revision = 11491f74b99e83a83fec76774b9e36f1d42d827e;
+				branch = main;
+				kind = branch;
 			};
 		};
 		85D055AD30B74F9A0063D2CC /* XCRemoteSwiftPackageReference "xn-ptts" */ = {

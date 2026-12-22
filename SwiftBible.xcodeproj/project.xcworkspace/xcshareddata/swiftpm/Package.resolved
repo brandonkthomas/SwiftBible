@@ -6,7 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/brandonkthomas/SwiftPlatter.git",
       "state" : {
-        "revision" : "11491f74b99e83a83fec76774b9e36f1d42d827e"
+        "branch" : "main",
+        "revision" : "33bf709b1254ef4ea038dd4a595663841e98d680"
       }
     },
     {
