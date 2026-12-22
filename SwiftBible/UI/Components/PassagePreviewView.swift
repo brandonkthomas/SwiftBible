@@ -22,6 +22,8 @@ struct PassagePreviewView: View {
     nonisolated enum Style: Equatable {
         /// Fixed-height rounded window w/ the theme background
         case window(height: CGFloat)
+        /// Fixed height, theme margins, no background/clip/glass (caller draws the background)
+        case plain(height: CGFloat)
         /// Fills available space and extends under bars/safe areas; no background
         case fill
     }
@@ -156,8 +158,14 @@ struct PassagePreviewView: View {
     private var windowHeight: CGFloat? {
         switch style {
         case .window(let height): height
+        case .plain(let height): height
         case .fill: nil
         }
+    }
+
+    /// Only .window draws its own background, clip, and glass
+    private var isWindow: Bool {
+        if case .window = style { true } else { false }
     }
 
     /// Space above the first paragraph (window only; .fill scrolls past the top edge)
@@ -188,13 +196,15 @@ struct PassagePreviewView: View {
                             .offset(y: -scrollOffset(at: context.date))
                     }
             }
-            .background(windowHeight == nil ? Color.clear : themeResolved.backgroundColor)
-            .clipShape(.rect(cornerRadius: windowHeight == nil ? 0 : 10))
+            .background(isWindow ? themeResolved.backgroundColor : Color.clear)
+            .clipShape(.rect(cornerRadius: isWindow ? 10 : 0))
             .ignoresSafeArea(edges: style == .fill ? .all : [])
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(height: windowHeight)
-        .glassEffect(windowHeight == nil ? .identity : .clear.interactive(), in: .rect(cornerRadius: 10))
+        .glassEffect(isWindow
+                     ? .clear.interactive()
+                     : .identity, in: .rect(cornerRadius: 10))
         // .fill: safe area insets = bars; the passage ignores them, so its coordinates
         // start at the top of the screen
         .onGeometryChange(for: Viewport.self) { proxy in
@@ -506,6 +516,20 @@ struct PassagePreviewView: View {
                                                                       characterSpacingPercent: 5,
                                                                       wordSpacingPercent: 10)),
                            style: .window(height: 100),
+                           highlights: false)
+    }
+    .padding()
+}
+
+#Preview("Plain") {
+    VStack(spacing: 16) {
+        PassagePreviewView(verses: [
+            "In the beginning, God created the heavens and the earth.",
+            "The earth was without form and void, and darkness was over the face of the deep.",
+            "And God said, “Let there be light,” and there was light.",
+            "And God saw that the light was good. And God separated the light from the darkness."
+        ],
+                           style: .plain(height: 250),
                            highlights: false)
     }
     .padding()

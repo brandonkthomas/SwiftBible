@@ -213,11 +213,20 @@ struct SettingsAppearanceView: View {
         .safeAreaInset(edge: .top, spacing: 16) {
             VStack(spacing: 16) {
                 PassagePreviewView(verses: Self.previewVerses,
-                                   readerTheme: displayedTheme) // use local cache so we can instantly draw changes
-                    .padding(.horizontal, 16)
-                Divider()
+                                   readerTheme: displayedTheme, // use local cache so we can instantly draw changes
+                                   style: .plain(height: 160))
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.7),
+                            .init(color: displayedTheme.backgroundColor, location: 1)
+                        ],
+                        startPoint: .center,
+                        endPoint: .bottom
+                    )
+                }
             }
-            .background(Color(.systemGroupedBackground))
+            .background(displayedTheme.backgroundColor)
         }
         // default system font
         .font(.system(.body))
