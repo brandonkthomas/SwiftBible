@@ -68,61 +68,30 @@ struct VerseHighlightRenderer: TextRenderer {
     /// Implementation of TextRenderer
     func draw(layout: Text.Layout,
               in ctx: inout GraphicsContext) {
-        // walk each run and collect typographicBounds.rect for each
-        var cgRects: [CGRect] = []
-
-        for line in layout {
-            for run in line {
-                // Does this run carry our custom selection attribute?
-                if let number = run[VerseNumberAttribute.self]?.number,
-                   revealingVerses?.contains(number) == true {
-                    cgRects.append(run.typographicBounds.rect)
-                }
-            }
-        }
-
-        // TAP ANIMATION
-        // calculate circle path
-        var circlePath: Path = .init()
-
-        // if we don't have a selection, need to still allow rendering everything else
-        if let firstRect = cgRects.first {
-            // our provided tapOrigin OR the very first selected rect (fallback)
-            let origin = tapOrigin ?? CGPoint(x: firstRect.minX, y: firstRect.midY)
-
-            var maxRadius: CGFloat = .init()
-
-            // get maxRadius w/ context of every selected rect
-            for cgRect in cgRects {
-                let corners = [CGPoint(x: cgRect.minX, y: cgRect.minY),
-                               CGPoint(x: cgRect.maxX, y: cgRect.minY),
-                               CGPoint(x: cgRect.minX, y: cgRect.maxY),
-                               CGPoint(x: cgRect.maxX, y: cgRect.maxY)]
-
-                for corner in corners {
-                    let thisMaxRadius = hypot(corner.x - origin.x, corner.y - origin.y)
-                    maxRadius = max(maxRadius, thisMaxRadius)
-                }
-            }
-
-            // calculate circlePath from all above info
-            // FIX: iOS 26.x drops ellipse-in animation when radius < 1
-//            let r: CGFloat = progress * maxRadius
-            let r: CGFloat = max(progress * maxRadius, 1)
-            circlePath = Path(ellipseIn: CGRect(x: origin.x - r,
-                                                y: origin.y - r,
-                                                width: 2*r,
-                                                height: 2*r))
-        }
-
         // Outline around the verses being read aloud, unioned across every segment
         // so touching segments merge into one shape instead of overlapping strokes
         var speakingOutline = Path()
         var fadingSpeakingOutline = Path()
 
-        // Text.Layout is a collection of lines; each line is a collection of runs
+        // per-line selection rects (1 slot per line; nil = line has no verse in that state)
+        // index-aligned w/ lineRects so bridgedRects can check neighbors
+        var lineRects: [CGRect] = []
+        var selectedRects: [CGRect?] = [] // settled + revealing
+        var settledRects: [CGRect?] = []
+        var fadingRects: [CGRect?] = []
+
+        // very first revealing segment (nil = nothing to reveal); fallback origin for the tap animation
+        var firstRevealingRect: CGRect?
+
+        // Text.Layout is a collection of lines
+        // each line is a collection of runs
         // 1. Backgrounds for ALL lines first, so the outline + glyphs always sit above every fill
         for line in layout {
+            lineRects.append(line.typographicBounds.rect)
+            var selectedRect: CGRect?
+            var settledRect: CGRect?
+            var fadingRect: CGRect?
+
             // One rounded rect per verse segment on this line
             for segment in segments(in: line) {
                 let number = segment.number
@@ -141,24 +110,75 @@ struct VerseHighlightRenderer: TextRenderer {
                     ctx.fill(shape, with: .color(highlightColor.uiColor.opacity(opacity)))
                 }
 
-                // Clip revealing verses to the calculated circlePath
-                if revealingVerses?.contains(number) == true {
-                    // Build a rounded rect matching the run's on-screen frame...
-                    // ... masked to the calculated circlePath
-                    var masked = ctx
-                    masked.clip(to: circlePath)
-                    masked.fill(shape, with: .color(.readerVerseSelection))
+                // Collect selection segments; merged into one rect per line per state
+                let isRevealing = revealingVerses?.contains(number) == true
+                let isSettled = settledVerses?.contains(number) == true
+                if isRevealing, firstRevealingRect == nil {
+                    firstRevealingRect = segment.rect
                 }
-
-                // Keep settled verses filled (no clip)
-                if settledVerses?.contains(number) == true {
-                    ctx.fill(shape, with: .color(.readerVerseSelection))
+                if isRevealing || isSettled {
+                    selectedRect = selectedRect?.union(segment.rect) ?? segment.rect
                 }
-
+                if isSettled {
+                    settledRect = settledRect?.union(segment.rect) ?? segment.rect
+                }
                 if fadingVerses?.contains(number) == true {
-                    ctx.fill(shape, with: .color(.readerVerseSelection.opacity(fadeProgress)))
+                    fadingRect = fadingRect?.union(segment.rect) ?? segment.rect
                 }
             }
+
+            selectedRects.append(selectedRect)
+            settledRects.append(settledRect)
+            fadingRects.append(fadingRect)
+        }
+
+        // Selection fills: one joined path per state, drawn above persisted highlights
+        let selectionCornerRadius: CGFloat = 4
+//        let selectionStyle = StrokeStyle(lineWidth: 3, lineCap: .round)
+
+        let bridgedSettledRects = Self.bridgedRects(lines: lineRects, selections: settledRects)
+
+        // TAP ANIMATION
+        // Fill the WHOLE selection (settled + revealing) as one path, clipped to a growing circle,
+        // so new verses are already joined to settled ones (incl. the verse number between them)
+        if let firstRevealingRect {
+            let bridgedSelectedRects = Self.bridgedRects(lines: lineRects, selections: selectedRects)
+
+            // our provided tapOrigin OR the very first revealing rect (fallback)
+            let origin = tapOrigin ?? CGPoint(x: firstRevealingRect.minX, y: firstRevealingRect.midY)
+            let maxRadius = Self.revealRadius(from: origin,
+                                              selected: bridgedSelectedRects,
+                                              settled: bridgedSettledRects,
+                                              cornerRadius: selectionCornerRadius)
+
+            // FIX: iOS 26.x drops ellipse-in animation when radius < 1
+            let r: CGFloat = max(progress * maxRadius, 1)
+            let circlePath = Path(ellipseIn: CGRect(x: origin.x - r,
+                                                    y: origin.y - r,
+                                                    width: 2*r,
+                                                    height: 2*r))
+
+            var masked = ctx
+            masked.clip(to: circlePath)
+            masked.fill(Self.selectionPath(for: bridgedSelectedRects,
+                                           cornerRadius: selectionCornerRadius),
+                        with: .color(.readerVerseSelection))
+        }
+
+        // Settled verses stay filled (no clip)
+        let settledPath = Self.selectionPath(for: bridgedSettledRects,
+                                             cornerRadius: selectionCornerRadius)
+        if !settledPath.isEmpty {
+            ctx.fill(settledPath,
+                     with: .color(.readerVerseSelection))
+        }
+
+        let fadingPath = Self.selectionPath(
+            for: Self.bridgedRects(lines: lineRects, selections: fadingRects),
+            cornerRadius: selectionCornerRadius)
+        if !fadingPath.isEmpty {
+            ctx.fill(fadingPath, 
+                     with: .color(.readerVerseSelection.opacity(fadeProgress)))
         }
 
         // 2. Listen Mode outline
@@ -217,6 +237,149 @@ struct VerseHighlightRenderer: TextRenderer {
             }
         }
     }
+
+    // MARK: Functions (Static)
+
+    /// Return a bridged rect that stretches 1 segment halfway into the gaps above/below its line
+    static func bridgedRect(_ segment: CGRect,
+                            line: CGRect,
+                            lineAbove: CGRect?,
+                            lineBelow: CGRect?) -> CGRect {
+        // top and bottom only come from line rects
+        // when there is a line above, look at bottom of line above and top of this line
+        // when a neighbor is nil, that edge stays on line's own edge
+        let topEdgeY: CGFloat
+        if let lineAbove {
+            // maxY is lowest point of line above; minY is highest point of current line
+            topEdgeY = (lineAbove.maxY + line.minY) / 2 // avg
+        } else {
+            // this is the topmost line
+            topEdgeY = line.minY
+        }
+
+        let bottomEdgeY: CGFloat
+        if let lineBelow {
+            bottomEdgeY = (lineBelow.minY + line.maxY) / 2 // avg
+        } else {
+            // this is the bottom-most line
+            bottomEdgeY = line.maxY
+        }
+
+        // distance from top to bottom
+        var height: CGFloat {
+            bottomEdgeY - topEdgeY
+        }
+
+        // x and width only come from segment
+        return CGRect(x: segment.minX, // left edge
+                      y: topEdgeY,
+                      width: segment.width,
+                      height: height)
+    }
+
+    /// create joined Path for a given set of rects
+    static func selectionPath(for rects: [CGRect],
+                              cornerRadius: CGFloat) -> Path {
+        var finalPath = Path()
+        // initial path
+        for rect in rects {
+            let shape = RoundedRectangle(cornerRadius: cornerRadius,
+                                         style: .continuous)
+                .path(in: rect)
+            finalPath = finalPath.union(shape)
+        }
+        // corner-fill paths
+        for rect in junctionRects(for: rects,
+                                   cornerRadius: cornerRadius) {
+            let corner = Path(rect)
+            finalPath = finalPath.union(corner)
+        }
+        return finalPath
+    }
+
+    /// Plain strips across each shared edge -- used to fill corner notches
+    static func junctionRects(for rects: [CGRect],
+                              cornerRadius: CGFloat) -> [CGRect] {
+        var finalRects: [CGRect] = []
+        // one rect at a time
+        for upperRect in rects {
+            // need to find the rect directly below this one
+            for lowerRect in rects {
+                // make sure the pairs are touching, otherwise skip
+                guard upperRect.maxY == lowerRect.minY else { continue }
+
+                // build shared strip (horizontal band between where upper's bottom meets lower's top)
+                // then save it and continue
+                let left = max(upperRect.minX, lowerRect.minX) // larger minX
+                let right = min(upperRect.maxX, lowerRect.maxX) // smaller maxX
+
+                // make sure lowerRight is actually to the right of lowerLeftz
+                guard left < right else { continue }
+
+                // top is (shared edge - (2 * cornerRadius))
+                let top = min(upperRect.maxY, lowerRect.minY) - (2 * cornerRadius)
+                // bottom is (shared edge + 8)
+                let bottom = max(upperRect.maxY, lowerRect.minY) + (2 * cornerRadius)
+
+                let rect = CGRect(x: left, y: top, width: right - left, height: bottom - top)
+                finalRects.append(rect)
+            }
+        }
+        return finalRects
+    }
+
+    /// Bridge only toward selected lines
+    static func bridgedRects(lines: [CGRect],
+                             selections: [CGRect?]) -> [CGRect] {
+        var finalRects: [CGRect] = []
+
+        // loop over index+selection rather than individual elements
+        // (index is needed for i-1 and i+1)
+        for (index, selection) in zip(lines.indices, selections) {
+            // make sure a selection exists
+            guard let selection else { continue }
+
+            // sanity check
+            precondition(lines.count == selections.count,
+                         "selections and lines must be equal lengths")
+
+            // a neighbor only counts when it exists and is also selected
+            let hasAbove = index > lines.startIndex && selections[index - 1] != nil
+            let hasBelow = index + 1 < lines.endIndex && selections[index + 1] != nil
+
+            // build the final bridged rect
+            finalRects.append(bridgedRect(selection,
+                                          line: lines[index],
+                                          lineAbove: hasAbove ? lines[index - 1] : nil,
+                                          lineBelow: hasBelow ? lines[index + 1] : nil))
+        }
+
+        return finalRects
+    }
+
+    /// Radius a circle at origin needs to cover everything the reveal adds to the settled selection
+    ///
+    /// Settled rects that didn't change are skipped, so a big selection doesn't speed up the reveal
+    static func revealRadius(from origin: CGPoint,
+                             selected: [CGRect],
+                             settled: [CGRect],
+                             cornerRadius: CGFloat) -> CGFloat {
+        var maxRadius: CGFloat = 0
+
+        for rect in selected where !settled.contains(rect) {
+            // junction strips reach (2 * cornerRadius) into the lines above/below
+            let area = rect.insetBy(dx: 0, dy: -2 * cornerRadius)
+
+            // farthest corner = farthest edge on each axis
+            let dx = max(abs(area.minX - origin.x), abs(area.maxX - origin.x))
+            let dy = max(abs(area.minY - origin.y), abs(area.maxY - origin.y))
+            maxRadius = max(maxRadius, hypot(dx, dy))
+        }
+
+        return maxRadius
+    }
+
+    // MARK: Functions (Private)
 
     /// Contiguous runs on one line sharing a verse number, merged into a single rect
     private struct VerseSegment {
