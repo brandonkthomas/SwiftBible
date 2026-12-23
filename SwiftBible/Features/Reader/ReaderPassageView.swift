@@ -634,14 +634,20 @@ private struct ReaderPassageParagraphText: View, Equatable {
     let persistedHighlights: [Int: VerseAnnotationHighlightColor]
 
     var body: some View {
-        PassageTextRenderer.text(for: paragraph.runs,
-                                 readerTheme: readerTheme,
-                                 dynamicTypeSize: dynamicTypeSize,
-                                 footnoteMarkerMode: .collapsed)
+        // Built once per body evaluation; the timeline below only redraws it each frame
+        let text = PassageTextRenderer.text(for: paragraph.runs,
+                                            readerTheme: readerTheme,
+                                            dynamicTypeSize: dynamicTypeSize,
+                                            footnoteMarkerMode: .collapsed)
             // custom leading padding for inline/block quote styles
             .padding(.leading, PassageTextRenderer.leadingPadding(for: paragraph.style))
+
+        // only runs while this paragraph has a selection on screen
+        VerseSelectionTimeline(isActive: settledVerses != nil
+                               || revealingVerses != nil
+                               || fadingVerses != nil) { selectionTime in
             // custom TextRenderer to support verse highlights w/ animations
-            .textRenderer(VerseHighlightRenderer(
+            text.textRenderer(VerseHighlightRenderer(
                 settledVerses: settledVerses,
                 revealingVerses: revealingVerses,
                 fadingVerses: fadingVerses,
@@ -652,8 +658,10 @@ private struct ReaderPassageParagraphText: View, Equatable {
                 progress: progress,
                 fadeProgress: fadeProgress,
                 speakingProgress: speakingProgress,
+                selectionTime: selectionTime,
                 bookmarkColor: readerTheme.backgroundColor,
                 persistedHighlights: persistedHighlights))
+        }
     }
 }
 

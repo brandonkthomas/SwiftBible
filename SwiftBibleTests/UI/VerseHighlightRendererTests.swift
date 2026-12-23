@@ -218,12 +218,35 @@ struct VerseHighlightRendererTests {
         #expect(biggestDifference <= 40)
     }
 
+    // MARK: Animated Selection Outline
+
+    /// With a running time the outline changes as time passes; the fill and
+    /// everything outside the selection stay the same
+    @Test func selectionTimeAnimatesOutlineOnly() throws {
+        let empty = try pixels(settled: nil, revealing: nil, width: 200)
+        let still = try pixels(settled: 1...2, revealing: nil, width: 200)
+        let early = try pixels(settled: 1...2, revealing: nil, width: 200, selectionTime: 1)
+        let later = try pixels(settled: 1...2, revealing: nil, width: 200, selectionTime: 3)
+
+        #expect(early != still)
+        #expect(early != later)
+
+        let outside = still.indices.filter { still[$0] == empty[$0] }
+        #expect(outside.allSatisfy { early[$0] == empty[$0] })
+
+        // the outline is thin, so most selected pixels are fill and never change
+        let selected = still.indices.filter { still[$0] != empty[$0] }
+        let changed = selected.filter { early[$0] != later[$0] }
+        #expect(changed.count < selected.count / 2)
+    }
+
     // MARK: Helpers
 
     /// Draw 3 short verses with number labels between them; returns raw RGBA bytes
     private func pixels(settled: ClosedRange<Int>?,
                         revealing: ClosedRange<Int>?,
-                        width: CGFloat) throws -> [UInt8] {
+                        width: CGFloat,
+                        selectionTime: Float? = nil) throws -> [UInt8] {
         func verse(_ number: Int, _ body: String) -> Text {
             let label = Text(verbatim: "\(number) ").customAttribute(VerseLabelAttribute(number: number))
             let text = Text(verbatim: body).customAttribute(VerseNumberAttribute(number: number))
@@ -239,6 +262,7 @@ struct VerseHighlightRendererTests {
                                                  tapOrigin: nil,
                                                  progress: 1,
                                                  fadeProgress: 0,
+                                                 selectionTime: selectionTime,
                                                  bookmarkColor: .white,
                                                  persistedHighlights: [:]))
             .frame(width: width, alignment: .leading)

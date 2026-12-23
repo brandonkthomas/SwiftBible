@@ -49,6 +49,10 @@ struct VerseHighlightRenderer: TextRenderer {
     /// Cross-fade progress between fadingSpeakingVerses (out) and activelySpeakingVerses (in)
     var speakingProgress: CGFloat = 1
 
+    /// Seconds for the selection shader (see VerseSelectionTimeline); nil = outline holds still
+    @AnimatableIgnored
+    var selectionTime: Float? = nil
+
     /// What's our current configured theme?
     @AnimatableIgnored
     var bookmarkColor: Color
@@ -134,13 +138,13 @@ struct VerseHighlightRenderer: TextRenderer {
 
         // Selection fills: one joined path per state, drawn above persisted highlights
         let selectionCornerRadius: CGFloat = 4
-//        let selectionStyle = StrokeStyle(lineWidth: 3, lineCap: .round)
 
         let bridgedSettledRects = Self.bridgedRects(lines: lineRects, selections: settledRects)
 
         // TAP ANIMATION
         // Fill the WHOLE selection (settled + revealing) as one path, clipped to a growing circle,
         // so new verses are already joined to settled ones (incl. the verse number between them)
+        var reveal: (path: Path, circle: Path)?
         if let firstRevealingRect {
             let bridgedSelectedRects = Self.bridgedRects(lines: lineRects, selections: selectedRects)
 
@@ -158,11 +162,15 @@ struct VerseHighlightRenderer: TextRenderer {
                                                     width: 2*r,
                                                     height: 2*r))
 
+            let selectedPath = Self.selectionPath(for: bridgedSelectedRects,
+                                                  cornerRadius: selectionCornerRadius)
+
             var masked = ctx
             masked.clip(to: circlePath)
-            masked.fill(Self.selectionPath(for: bridgedSelectedRects,
-                                           cornerRadius: selectionCornerRadius),
+            masked.fill(selectedPath,
                         with: .color(.readerVerseSelection))
+
+            reveal = (path: selectedPath, circle: circlePath)
         }
 
         // Settled verses stay filled (no clip)
@@ -173,12 +181,32 @@ struct VerseHighlightRenderer: TextRenderer {
                      with: .color(.readerVerseSelection))
         }
 
+        // Selection outline, above both fills
+        // - inside the circle: outline of the whole joined selection
+        // - outside the circle: outline of the settled verses only
+        // so the old edge between settled + new verses disappears as the circle passes over it
+        if let reveal {
+            var insideCircle = ctx
+            insideCircle.clip(to: reveal.circle)
+            strokeSelectionOutline(reveal.path, in: insideCircle)
+        }
+        if !settledPath.isEmpty {
+            var outsideCircle = ctx
+            if let reveal {
+                outsideCircle.clip(to: reveal.circle, options: .inverse)
+            }
+            strokeSelectionOutline(settledPath, in: outsideCircle)
+        }
+
         let fadingPath = Self.selectionPath(
             for: Self.bridgedRects(lines: lineRects, selections: fadingRects),
             cornerRadius: selectionCornerRadius)
         if !fadingPath.isEmpty {
-            ctx.fill(fadingPath, 
-                     with: .color(.readerVerseSelection.opacity(fadeProgress)))
+            var faded = ctx
+            faded.opacity *= fadeProgress
+            faded.fill(fadingPath,
+                       with: .color(.readerVerseSelection))
+            strokeSelectionOutline(fadingPath, in: faded)
         }
 
         // 2. Listen Mode outline
@@ -380,6 +408,37 @@ struct VerseHighlightRenderer: TextRenderer {
     }
 
     // MARK: Functions (Private)
+
+    /// Outline inside selection's edge (w/ shaded moving pulse)
+    /// The outline holds still while selectionTime is nil
+    private func strokeSelectionOutline(_ path: Path,
+                                        in ctx: GraphicsContext) {
+        // light mode darkens the fill color, dark mode brightens it
+        let isDark = ctx.environment.colorScheme == .dark
+        let edgeColor = isDark ? Color.white : Color(red: 0.30, green: 0.24, blue: 0.19)
+
+        // how much edgeColor to mix in at rest and at the pulse's peak
+        let rest: Float = isDark ? 0.05 : 0.12
+        let peak: Float = isDark ? 0.42 : 0.60
+        let still = (rest + peak) / 2
+
+        let shader = ShaderLibrary.selectionEdge(.float(selectionTime ?? 0),
+                                                 .color(.readerVerseSelection),
+                                                 .color(edgeColor),
+                                                 selectionTime == nil
+                                                     ? .float2(still, still)
+                                                     : .float2(rest, peak))
+
+        // strokes are centered on the path, so draw double width and clip away the outer half
+        var inside = ctx
+        inside.clip(to: path)
+        inside.stroke(path,
+                      with: .shader(shader),
+                      lineWidth: 2 * Self.selectionOutlineWidth)
+    }
+
+    /// Visible width of the selection outline (points)
+    private static let selectionOutlineWidth: CGFloat = 1.5
 
     /// Contiguous runs on one line sharing a verse number, merged into a single rect
     private struct VerseSegment {
