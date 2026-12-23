@@ -19,6 +19,15 @@
           "value" : "dark"
         }
       ],
+      "color" : {
+        "color-space" : "srgb",
+        "components" : {
+          "alpha" : "0.700",
+          "blue" : "0.053",
+          "green" : "0.578",
+          "red" : "0.030"
+        }
+      },
       "idiom" : "universal"
     }
   ],
