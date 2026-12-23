@@ -230,7 +230,9 @@ final class SwiftDataLibraryRepository: LibraryRepository {
             return .note(note)
         }
 
-        let tagNames = storedAnnotation.tags?.map(\.displayName) ?? []
+        let tagNames = storedAnnotation.tags?
+            .map(\.displayName)
+            .sorted(using: .localizedStandard) ?? []
         guard tagNames.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             return nil
         }
