@@ -6,7 +6,8 @@
 import XCTest
 
 /// Regression tests for the Reader bugs fixed after v1.0.1: the highlight popover, the passage
-/// picker sheet, scrolling to a selection opened from Saved, footnote taps, and scrolling speed
+/// picker sheet, scrolling to a selection opened from Saved, swiping Saved cards, footnote taps, and
+/// scrolling speed
 ///
 /// Run on an iOS 26.3 Simulator AND an iOS 27 Simulator: most of these bugs appeared on one only.
 ///
@@ -163,6 +164,28 @@ final class ReaderRegressionUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [scrolledToVerse], timeout: 5), .completed,
                        "The Reader did not scroll to Genesis 2:60")
         XCTAssertFalse(fixtureLine(1).isHittable, "The Reader stayed at the top of the chapter")
+    }
+
+    /// Wrapping Saved cards in .equatable() silently turned off their swipe actions
+    func testSwipingSavedCardOffersDelete() throws {
+        guard #available(iOS 27.0, *) else {
+            throw XCTSkip("Swipe actions outside a List need iOS 27")
+        }
+        launch()
+        tabButton("Saved").tap()
+
+        let row = app.staticTexts["Genesis 2:60"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Saved has no Genesis 2:60 highlight")
+        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -120, dy: 0)))
+
+        let delete = app.buttons["Delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "Swiping the card showed no Delete button")
+        // lets the card finish sliding before the tap
+        assertStaysOnScreen(delete, for: 1, "The Delete button closed by itself")
+        delete.tap()
+        XCTAssertTrue(app.buttons["Delete Annotation"].waitForExistence(timeout: 5),
+                      "Delete did not ask for confirmation")
     }
 
     /// Footnote tap areas read each paragraph's text layout from inside ReaderPassageParagraphText

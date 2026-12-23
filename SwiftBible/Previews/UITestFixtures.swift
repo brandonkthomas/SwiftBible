@@ -13,18 +13,22 @@ import Foundation
 /// - Genesis 2 (NIV 1234): 64 poetry paragraphs, "Line N of the long fixture chapter.",
 ///   with a footnote on verse 3
 /// - Library: one yellow highlight on Genesis 2:60
+///
+/// Add `-libraryCardCount 2000` for scroll performance tests: that many more Saved cards (highlights,
+/// notes, and tags), spread over 150 generated Psalms chapters
 enum UITestFixtures {
 
     // MARK: Properties
 
-    static let books: [Book] = [
+    static let books: [Book] = [genesis] + (extraCardCount > 0 ? [psalms] : [])
+
+    private static let genesis =
         Book(id: "GEN",
              code: "GEN",
              displayName: "Genesis",
              canon: .oldTestament,
              chapters: [chapter(1, verseCount: genesisOneVerseCount),
                         chapter(2, verseCount: genesisTwoVerseCount)])
-    ]
 
     static let passages: [FakeBibleRepository.PassageFixture] = [
         FakeBibleRepository.PassageFixture(translationID: translationID,
@@ -35,7 +39,7 @@ enum UITestFixtures {
                                            passage: Passage(id: "GEN.2",
                                                             reference: "Genesis 2",
                                                             htmlContent: genesisTwoHTML))
-    ]
+    ] + (extraCardCount > 0 ? psalmPassages : [])
 
     static let annotations: [VerseAnnotation] = [
         VerseAnnotation(id: UUID(uuidString: "6E1F3A52-6C0B-4D8E-9A51-2B7C0F4D9E60")!,
@@ -46,7 +50,7 @@ enum UITestFixtures {
                         endVerse: nil,
                         content: .highlight(.yellow),
                         createdAt: Date(timeIntervalSinceReferenceDate: 816616800))
-    ]
+    ] + extraAnnotations
 
     // MARK: Properties (Private)
 
@@ -76,19 +80,76 @@ enum UITestFixtures {
         return "<div>\n\(paragraphs.joined(separator: "\n"))\n</div>"
     }
 
+    // MARK: Properties (Private, Large Library)
+
+    /// `-libraryCardCount 2000`; 0 when not provided
+    private static let extraCardCount = UserDefaults.standard.integer(forKey: "libraryCardCount")
+    private static let psalmCount = 150
+    private static let psalmVerseCount = 30
+
+    private static let psalms =
+        Book(id: "PSA",
+             code: "PSA",
+             displayName: "Psalms",
+             canon: .oldTestament,
+             chapters: (1...psalmCount).map { chapter($0, verseCount: psalmVerseCount, bookCode: "PSA") })
+
+    private static var psalmPassages: [FakeBibleRepository.PassageFixture] {
+        (1...psalmCount).map { number in
+            let verses = (1...psalmVerseCount).map { verse in
+                """
+                <span class="yv-v" v="\(verse)"></span><span class="yv-vlbl">\(verse)</span>Verse \(verse) of generated \
+                psalm \(number), long enough to wrap onto a second line of the card like real scripture does.
+                """
+            }
+            // 5 verses per paragraph
+            let paragraphs = stride(from: 0, to: verses.count, by: 5).map { start in
+                "<div class=\"p\">\(verses[start..<min(start + 5, verses.count)].joined(separator: " "))</div>"
+            }
+            return FakeBibleRepository.PassageFixture(
+                translationID: translationID,
+                passage: Passage(id: "PSA.\(number)",
+                                 reference: "Psalms \(number)",
+                                 htmlContent: "<div>\(paragraphs.joined())</div>"))
+        }
+    }
+
+    /// Newest first: each card is in a different chapter than the one before it
+    private static var extraAnnotations: [VerseAnnotation] {
+        let colors = VerseAnnotationHighlightColor.allCases
+        let tags = ["Prayer", "Creation", "Hope", "Study", "Memorize", "Comfort"]
+
+        return (0..<extraCardCount).map { index in
+            let content: AnnotationContent = switch index % 3 {
+            case 0: .highlight(colors[index / 3 % colors.count])
+            case 1: .note("Generated note \(index), about as long as a short thought on a passage.")
+            default: .tags([tags[index % tags.count], tags[(index + 1) % tags.count], tags[(index + 3) % tags.count]])
+            }
+            let startVerse = 1 + index % (psalmVerseCount - 4)
+            return VerseAnnotation(id: UUID(),
+                                   translationID: translationID,
+                                   bookCode: "PSA",
+                                   chapter: 1 + index % psalmCount,
+                                   startVerse: startVerse,
+                                   endVerse: startVerse + index % 4,
+                                   content: content,
+                                   createdAt: Date(timeIntervalSinceReferenceDate: 816_600_000 - Double(index) * 60))
+        }
+    }
+
     // MARK: Functions (Private)
 
-    private static func chapter(_ number: Int, verseCount: Int) -> Chapter {
-        let chapterID = "GEN.\(number)"
+    private static func chapter(_ number: Int, verseCount: Int, bookCode: String = "GEN") -> Chapter {
+        let chapterID = "\(bookCode).\(number)"
         return Chapter(id: chapterID,
                        number: number,
-                       bookID: "GEN",
+                       bookID: bookCode,
                        displayName: "\(number)",
                        verses: (1...verseCount).map { verse in
                            Verse(id: "\(chapterID).\(verse)",
                                  number: verse,
                                  chapterID: chapterID,
-                                 bookID: "GEN",
+                                 bookID: bookCode,
                                  displayName: "\(verse)")
                        })
     }

@@ -186,9 +186,7 @@ final class AppEnvironment {
                     ? MarketingScreenshotFixtures.annotations
                     : LibrarySeedFixtures.annotations
             do {
-                for annotation in seedAnnotations {
-                    try libraryRepository.save(annotation)
-                }
+                try libraryRepository.seed(seedAnnotations)
             } catch {
                 Self.logger.error("Seeding library from LibrarySeedFixtures failed: \(error.localizedDescription)")
             }
