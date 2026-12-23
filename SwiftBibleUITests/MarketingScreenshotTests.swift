@@ -25,6 +25,10 @@ final class MarketingScreenshotTests: XCTestCase {
     /// Set by SwiftBibleScreenshots.xctestplan
     private static let directoryVariable = "MARKETING_SCREENSHOT_DIRECTORY"
 
+    // AccentColor in Assets.xcassets, as red/green/blue 0...255 in sRGB
+    private static let lightAccent = [115, 67, 39]
+    private static let darkAccent = [160, 124, 102]
+
     private var app: XCUIApplication!
     private var outputDirectory: URL!
     private var originalAppearance: XCUIDevice.Appearance?
@@ -102,14 +106,17 @@ final class MarketingScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["15:5"].waitForExistence(timeout: 5), "John 15:5 was not selected")
 
         app.buttons["Notes and Tags"].tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10),
-                      "The keyboard did not open (turn off I/O > Keyboard > Connect Hardware Keyboard)")
+        // The keyboard element exists even while hidden, so check a key
+        let keyboardIsVisible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"),
+                                                          object: app.keys["q"])
+        XCTAssertEqual(XCTWaiter().wait(for: [keyboardIsVisible], timeout: 10), .completed,
+                       "The keyboard is hidden; turn off the Simulator's hardware keyboard setting")
 
         // The caret blinks; capture while it is hidden
         let note = app.textFields.firstMatch
         XCTAssertTrue(note.exists, "The editor has no note field")
         try capture("03-annotation-editor-keyboard") {
-            !Self.containsAccentColor($0, in: note.frame)
+            !Self.contains(Self.lightAccent, $0, in: note.frame)
         }
     }
 
@@ -150,9 +157,33 @@ final class MarketingScreenshotTests: XCTestCase {
         try capture("05d-theme-ember")
     }
 
-    /// Genesis 1 playing, with verse 3 being read
+    /// Genesis 1 playing
     func testListenMode() throws {
-        launch(book: "GEN")
+        try captureListenMode("06-listen-mode")
+    }
+
+    /// Search results image, front phone: John 1 with 3 highlight colors and a note marker
+    func testSearchSplashReader() throws {
+        launch(theme: "paper")
+        XCTAssertTrue(text("In the beginning was the Word").waitForExistence(timeout: 30),
+                      "John 1 (NIV) did not load")
+
+        try capture("07a-search-splash-reader")
+    }
+
+    /// Search results image, back phone: Listen Mode in dark mode
+    func testSearchSplashListen() throws {
+        XCUIDevice.shared.appearance = .dark
+        try captureListenMode("07b-search-splash-listen", theme: "paper", accent: Self.darkAccent)
+    }
+
+    // MARK: Functions (Private)
+
+    /// Captures Genesis 1 playing, with verse 3 being read
+    private func captureListenMode(_ name: String,
+                                   theme: String = "classic",
+                                   accent: [Int] = MarketingScreenshotTests.lightAccent) throws {
+        launch(book: "GEN", theme: theme)
         let verse = text("Let there be light")
         XCTAssertTrue(verse.waitForExistence(timeout: 30), "Genesis 1 (NIV) did not load")
 
@@ -165,13 +196,11 @@ final class MarketingScreenshotTests: XCTestCase {
 
         // The verse being read has an accent-colored outline
         let frame = verse.frame
-        _ = try screenshot(timeout: 60) { Self.containsAccentColor($0, in: frame) }
+        _ = try screenshot(timeout: 60) { Self.contains(accent, $0, in: frame) }
 
         // Verse 2's outline needs a moment to fade out; verse 3 takes about 4 seconds to read
-        try capture("06-listen-mode", settleTime: 1)
+        try capture(name, settleTime: 1)
     }
-
-    // MARK: Functions (Private)
 
     private func launch(book: String = "JHN", chapter: Int = 1, theme: String = "classic") {
         app.launchArguments = ["-marketingScreenshots",
@@ -272,10 +301,10 @@ final class MarketingScreenshotTests: XCTestCase {
         case neverReachedExpectedState
     }
 
-    /// Does this part of the screen (in points) contain the app's light mode accent color?
+    /// Does this part of the screen (in points) contain this accent color?
     ///
     /// Finds things accessibility can't see: the note's caret and the Listen verse outline
-    private static func containsAccentColor(_ screenshot: XCUIScreenshot, in frame: CGRect) -> Bool {
+    private static func contains(_ accent: [Int], _ screenshot: XCUIScreenshot, in frame: CGRect) -> Bool {
         let image = screenshot.image
         let area = frame.applying(CGAffineTransform(scaleX: image.scale, y: image.scale)).integral
         guard let cropped = image.cgImage?.cropping(to: area) else { return false }
@@ -291,8 +320,6 @@ final class MarketingScreenshotTests: XCTestCase {
                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
         context?.draw(cropped, in: CGRect(x: 0, y: 0, width: cropped.width, height: cropped.height))
 
-        // AccentColor in Assets.xcassets: 0.451, 0.262, 0.153
-        let accent = [115, 67, 39]
         let matches = stride(from: 0, to: pixels.count, by: 4).count { index in
             (0..<3).allSatisfy { abs(Int(pixels[index + $0]) - accent[$0]) <= 12 }
         }

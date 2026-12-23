@@ -182,7 +182,9 @@ final class AppEnvironment {
         if Self.usesInMemoryLibrary {
             let seedAnnotations = Self.isUsingUITestFixtures
                 ? UITestFixtures.annotations
-                : LibrarySeedFixtures.annotations
+                : Self.isCapturingMarketingScreenshots
+                    ? MarketingScreenshotFixtures.annotations
+                    : LibrarySeedFixtures.annotations
             do {
                 for annotation in seedAnnotations {
                     try libraryRepository.save(annotation)
