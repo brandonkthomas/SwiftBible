@@ -68,6 +68,26 @@ final class SwiftDataLibraryRepository: LibraryRepository {
     
     /// Map VerseAnnotation => StoredVerseAnnotation, insert into self.context, & save self.context
     func save(_ annotation: VerseAnnotation) throws {
+        try stage(annotation)
+
+        // Now we can try to persist the changes
+        try context.save()
+        changeCount += 1
+    }
+
+    #if DEBUG
+    /// Saves test data in one go; one store change notification instead of one per annotation
+    func seed(_ annotations: [VerseAnnotation]) throws {
+        for annotation in annotations {
+            try stage(annotation)
+        }
+        try context.save()
+        changeCount += 1
+    }
+    #endif
+
+    /// Inserts or updates an annotation in self.context without saving it
+    private func stage(_ annotation: VerseAnnotation) throws {
         let storageContent = storageContent(for: annotation.content)
         let resolvedTags = try resolveTags(storageContent.tags)
         
@@ -96,10 +116,6 @@ final class SwiftDataLibraryRepository: LibraryRepository {
             // Stage the insertion
             context.insert(storedVerseAnnotation)
         }
-    
-        // Now we can try to persist the changes
-        try context.save()
-        changeCount += 1
     }
     
     /// Return all annotations for a specfiic reference
