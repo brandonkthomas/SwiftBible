@@ -170,38 +170,15 @@ struct ReaderPassageView: View {
                                 // enlarged footnote marker tap areas, placed over the laid-out "†" runs;
                                 // sits above the Text so it wins taps over the verse links underneath
                                 .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+                                    // SwiftUI reruns this on every scroll frame; the child view is
+                                    //   skipped unless the text was laid out again
                                     GeometryReader { proxy in
-                                        ForEach(footnoteTapTargets(in: layouts, proxy: proxy)) { target in
-                                            Color.clear
-                                                .contentShape(Rectangle())
-                                                .frame(width: target.rect.width, height: target.rect.height)
-                                                .position(x: target.rect.midX, y: target.rect.midY)
-                                                .onTapGesture {
-                                                    selectedVerseRangeForFootnote = target.verseRange
-                                                }
-                                                // VoiceOver uses the marker's link instead
-                                                .accessibilityHidden(true)
-                                        }
-                                        // invisible 1 pt markers at each verse's first line,
-                                        //   so Listen auto-scroll can target the verse itself
-                                        // ForEach identity is the plain verse Int; scrollTo targets
-                                        //   VerseMarkerID, so it lands on the 1 pt marker only, not
-                                        //   the paragraph-sized ForEach item
-                                        ForEach(verseMarkers(in: layouts, proxy: proxy), id: \.verse) { marker in
-                                            // spacer pushes the marker down to the verse's line;
-                                            //   .position would make the marker fill the paragraph
-                                            VStack(spacing: 0) {
-                                                Color.clear
-                                                    .frame(height: max(0, marker.minY))
-                                                Color.clear
-                                                    .frame(height: 1)
-                                                    .id(marker.scrollID)
-                                                Spacer(minLength: 0)
-                                            }
-                                            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
-                                            .allowsHitTesting(false)
-                                            .accessibilityHidden(true)
-                                        }
+                                        ReaderPassageParagraphOverlay(
+                                            layouts: layouts.map(\.layout),
+                                            origins: layouts.map { proxy[$0.origin] },
+                                            size: proxy.size,
+                                            selectedVerseRangeForFootnote: $selectedVerseRangeForFootnote)
+                                            .equatable()
                                     }
                                 }
                         }
@@ -541,76 +518,6 @@ struct ReaderPassageView: View {
             }
         }
     }
-
-    /// Tap areas for the collapsed footnote markers in a paragraph, in the overlay's coordinates
-    ///
-    /// Each area ends at the marker run's right edge (the "† " run ends where the next verse label
-    /// starts), reaches up to 44 pt left but never over an earlier verse label on the same line,
-    /// and spans the marker's line top to bottom. A footnote area never covers a verse label.
-    private func footnoteTapTargets(in layouts: Text.LayoutKey.Value,
-                                    proxy: GeometryProxy) -> [FootnoteTapTarget] {
-        let preferredWidth: CGFloat = 44
-        var targets: [FootnoteTapTarget] = []
-
-        for anchored in layouts {
-            // where this Text's (0, 0) sits inside the overlay
-            let origin = proxy[anchored.origin]
-
-            for line in anchored.layout {
-                let lineRect = line.typographicBounds.rect
-                // right edge of the last verse label seen on this line
-                var labelMaxX = -CGFloat.infinity
-
-                for run in line {
-                    let runRect = run.typographicBounds.rect
-
-                    if run[VerseLabelAttribute.self] != nil {
-                        labelMaxX = runRect.maxX
-                    } else if let marker = run[FootnoteMarkerAttribute.self],
-                              !targets.contains(where: { $0.verseRange == marker.verseRange }) {
-                        let minX = max(runRect.maxX - preferredWidth, labelMaxX)
-                        let rect = CGRect(x: minX,
-                                          y: lineRect.minY,
-                                          width: runRect.maxX - minX,
-                                          height: lineRect.height)
-                        targets.append(FootnoteTapTarget(verseRange: marker.verseRange,
-                                                         rect: rect.offsetBy(dx: origin.x, dy: origin.y)))
-                    }
-                }
-            }
-        }
-
-        return targets
-    }
-
-    /// Scroll markers for the verses that start in a paragraph in the overlay's coordinates
-    ///
-    /// One marker per verse, at the top of the line holding the verse's first body run
-    /// (VerseNumberAttribute), so a verse starting mid-line scrolls to that whole line.
-    private func verseMarkers(in layouts: Text.LayoutKey.Value,
-                              proxy: GeometryProxy) -> [VerseMarker] {
-        var markers: [VerseMarker] = []
-        var seenVerses = Set<Int>()
-
-        for anchored in layouts {
-            // where this Text's (0, 0) sits inside the overlay
-            let originY = proxy[anchored.origin].y
-
-            for line in anchored.layout {
-                let lineMinY = line.typographicBounds.rect.minY
-
-                for run in line {
-                    guard let verse = run[VerseNumberAttribute.self]?.number,
-                          seenVerses.insert(verse).inserted else {
-                        continue
-                    }
-                    markers.append(VerseMarker(verse: verse, minY: lineMinY + originY))
-                }
-            }
-        }
-
-        return markers
-    }
 }
 
 /// Scripture text for 1 para drawn w/ verse highlights
@@ -663,6 +570,136 @@ private struct ReaderPassageParagraphText: View, Equatable {
                 persistedHighlights: persistedHighlights,
                 darkHighlightOpacity: readerTheme.basePreset.darkHighlightOpacity))
         }
+    }
+}
+
+/// Footnote tap areas + Listen scroll markers placed over 1 paragraph's laid-out text
+///
+/// Equatable so scrolling doesn't walk every paragraph's text layout again on each frame
+private struct ReaderPassageParagraphOverlay: View, Equatable {
+
+    // MARK: Properties
+
+    let layouts: [Text.Layout]
+    /// Where each layout's (0, 0) sits inside the overlay
+    let origins: [CGPoint]
+    /// Overlay size (= paragraph size)
+    let size: CGSize
+
+    /// Setting this opens ReaderPassageFootnoteSheetView
+    @Binding var selectedVerseRangeForFootnote: RenderedVerseRange?
+
+    // MARK: Views
+
+    var body: some View {
+        // stacked on top of each other from the top-left corner, like in the parent GeometryReader
+        ZStack(alignment: .topLeading) {
+            ForEach(footnoteTapTargets) { target in
+                Color.clear
+                    .contentShape(Rectangle())
+                    .frame(width: target.rect.width, height: target.rect.height)
+                    .position(x: target.rect.midX, y: target.rect.midY)
+                    .onTapGesture {
+                        selectedVerseRangeForFootnote = target.verseRange
+                    }
+                    // VoiceOver uses the marker's link instead
+                    .accessibilityHidden(true)
+            }
+            // invisible 1 pt markers at each verse's first line,
+            //   so Listen auto-scroll can target the verse itself
+            // ForEach identity is the plain verse Int; scrollTo targets
+            //   VerseMarkerID, so it lands on the 1 pt marker only, not
+            //   the paragraph-sized ForEach item
+            ForEach(verseMarkers, id: \.verse) { marker in
+                // spacer pushes the marker down to the verse's line;
+                //   .position would make the marker fill the paragraph
+                VStack(spacing: 0) {
+                    Color.clear
+                        .frame(height: max(0, marker.minY))
+                    Color.clear
+                        .frame(height: 1)
+                        .id(marker.scrollID)
+                    Spacer(minLength: 0)
+                }
+                .frame(width: size.width, height: size.height, alignment: .top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    // MARK: Functions
+
+    /// The binding is left out: it always points at the same ReaderPassageView state
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.size == rhs.size
+            && lhs.origins == rhs.origins
+            && lhs.layouts == rhs.layouts
+    }
+
+    // MARK: Properties (Computed, Private)
+
+    /// Tap areas for the collapsed footnote markers in a paragraph, in the overlay's coordinates
+    ///
+    /// Each area ends at the marker run's right edge (the "† " run ends where the next verse label
+    /// starts), reaches up to 44 pt left but never over an earlier verse label on the same line,
+    /// and spans the marker's line top to bottom. A footnote area never covers a verse label.
+    private var footnoteTapTargets: [FootnoteTapTarget] {
+        let preferredWidth: CGFloat = 44
+        var targets: [FootnoteTapTarget] = []
+
+        for (layout, origin) in zip(layouts, origins) {
+            for line in layout {
+                let lineRect = line.typographicBounds.rect
+                // right edge of the last verse label seen on this line
+                var labelMaxX = -CGFloat.infinity
+
+                for run in line {
+                    let runRect = run.typographicBounds.rect
+
+                    if run[VerseLabelAttribute.self] != nil {
+                        labelMaxX = runRect.maxX
+                    } else if let marker = run[FootnoteMarkerAttribute.self],
+                              !targets.contains(where: { $0.verseRange == marker.verseRange }) {
+                        let minX = max(runRect.maxX - preferredWidth, labelMaxX)
+                        let rect = CGRect(x: minX,
+                                          y: lineRect.minY,
+                                          width: runRect.maxX - minX,
+                                          height: lineRect.height)
+                        targets.append(FootnoteTapTarget(verseRange: marker.verseRange,
+                                                         rect: rect.offsetBy(dx: origin.x, dy: origin.y)))
+                    }
+                }
+            }
+        }
+
+        return targets
+    }
+
+    /// Scroll markers for the verses that start in a paragraph in the overlay's coordinates
+    ///
+    /// One marker per verse, at the top of the line holding the verse's first body run
+    /// (VerseNumberAttribute), so a verse starting mid-line scrolls to that whole line.
+    private var verseMarkers: [VerseMarker] {
+        var markers: [VerseMarker] = []
+        var seenVerses = Set<Int>()
+
+        for (layout, origin) in zip(layouts, origins) {
+            for line in layout {
+                let lineMinY = line.typographicBounds.rect.minY
+
+                for run in line {
+                    guard let verse = run[VerseNumberAttribute.self]?.number,
+                          seenVerses.insert(verse).inserted else {
+                        continue
+                    }
+                    markers.append(VerseMarker(verse: verse, minY: lineMinY + origin.y))
+                }
+            }
+        }
+
+        return markers
     }
 }
 

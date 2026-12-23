@@ -151,15 +151,13 @@ struct VerseHighlightRenderer: TextRenderer {
         }
 
         // Selection fills: one joined path per state, drawn above persisted highlights
-        let selectionCornerRadius: CGFloat = 4
-
         let bridgedSettledRects = Self.bridgedRects(lines: lineRects, selections: settledRects)
 
         // TAP ANIMATION
         // Fill the WHOLE selection (settled + revealing) as one path, clipped to a growing circle,
         // so new verses are already joined to settled ones (incl. the verse number between them)
         // (only calculated here; filled after the highlights below)
-        var reveal: (path: Path, circle: Path)?
+        var reveal: (rects: [CGRect], path: Path, circle: Path)?
         if let firstRevealingRect {
             let bridgedSelectedRects = Self.bridgedRects(lines: lineRects, selections: selectedRects)
 
@@ -168,7 +166,7 @@ struct VerseHighlightRenderer: TextRenderer {
             let maxRadius = Self.revealRadius(from: origin,
                                               selected: bridgedSelectedRects,
                                               settled: bridgedSettledRects,
-                                              cornerRadius: selectionCornerRadius)
+                                              cornerRadius: Self.selectionCornerRadius)
 
             // FIX: iOS 26.x drops ellipse-in animation when radius < 1
             let r: CGFloat = max(progress * maxRadius, 1)
@@ -177,8 +175,9 @@ struct VerseHighlightRenderer: TextRenderer {
                                                     width: 2*r,
                                                     height: 2*r))
 
-            reveal = (path: Self.selectionPath(for: bridgedSelectedRects,
-                                               cornerRadius: selectionCornerRadius),
+            reveal = (rects: bridgedSelectedRects,
+                      path: Self.selectionPath(for: bridgedSelectedRects,
+                                               cornerRadius: Self.selectionCornerRadius),
                       circle: circlePath)
         }
 
@@ -195,7 +194,7 @@ struct VerseHighlightRenderer: TextRenderer {
 
         // Settled verses stay filled (no clip)
         let settledPath = Self.selectionPath(for: bridgedSettledRects,
-                                             cornerRadius: selectionCornerRadius)
+                                             cornerRadius: Self.selectionCornerRadius)
         if !settledPath.isEmpty {
             ctx.fill(settledPath,
                      with: .color(.readerVerseSelection))
@@ -205,28 +204,32 @@ struct VerseHighlightRenderer: TextRenderer {
         // - inside the circle: outline of the whole joined selection
         // - outside the circle: outline of the settled verses only
         // so the old edge between settled + new verses disappears as the circle passes over it
-        if let reveal {
+        if let reveal, progress >= 1 {
+            // reveal is done: one outline, no clipping (this is redrawn for every pulse frame)
+            drawSelectionOutline(of: reveal.rects, in: ctx)
+        } else if let reveal {
             var insideCircle = ctx
             insideCircle.clip(to: reveal.circle)
-            strokeSelectionOutline(reveal.path, in: insideCircle)
-        }
-        if !settledPath.isEmpty {
-            var outsideCircle = ctx
-            if let reveal {
+            drawSelectionOutline(of: reveal.rects, in: insideCircle)
+
+            if !settledPath.isEmpty {
+                var outsideCircle = ctx
                 outsideCircle.clip(to: reveal.circle, options: .inverse)
+                drawSelectionOutline(of: bridgedSettledRects, in: outsideCircle)
             }
-            strokeSelectionOutline(settledPath, in: outsideCircle)
+        } else if !settledPath.isEmpty {
+            drawSelectionOutline(of: bridgedSettledRects, in: ctx)
         }
 
-        let fadingPath = Self.selectionPath(
-            for: Self.bridgedRects(lines: lineRects, selections: fadingRects),
-            cornerRadius: selectionCornerRadius)
+        let bridgedFadingRects = Self.bridgedRects(lines: lineRects, selections: fadingRects)
+        let fadingPath = Self.selectionPath(for: bridgedFadingRects,
+                                            cornerRadius: Self.selectionCornerRadius)
         if !fadingPath.isEmpty {
             var faded = ctx
             faded.opacity *= fadeProgress
             faded.fill(fadingPath,
                        with: .color(.readerVerseSelection))
-            strokeSelectionOutline(fadingPath, in: faded)
+            drawSelectionOutline(of: bridgedFadingRects, in: faded)
         }
 
         // 2. Listen Mode outline
@@ -351,55 +354,141 @@ struct VerseHighlightRenderer: TextRenderer {
                       height: height)
     }
 
-    /// create joined Path for a given set of rects
+    /// One rounded shape per group of touching rects
+    ///
+    /// Corners are calculated directly instead of using Path.union: SwiftUI postpones combining
+    /// paths until rendering, where it was most of the cost of every selection pulse frame
     static func selectionPath(for rects: [CGRect],
                               cornerRadius: CGFloat) -> Path {
-        var finalPath = Path()
-        // initial path
-        for rect in rects {
-            let shape = RoundedRectangle(cornerRadius: cornerRadius,
-                                         style: .continuous)
-                .path(in: rect)
-            finalPath = finalPath.union(shape)
+        var path = Path()
+        for corners in selectionCorners(for: rects) {
+            addLoop(corners, cornerRadius: cornerRadius, to: &path)
         }
-        // corner-fill paths
-        for rect in junctionRects(for: rects,
-                                   cornerRadius: cornerRadius) {
-            let corner = Path(rect)
-            finalPath = finalPath.union(corner)
-        }
-        return finalPath
+        return path
     }
 
-    /// Plain strips across each shared edge -- used to fill corner notches
-    static func junctionRects(for rects: [CGRect],
-                              cornerRadius: CGFloat) -> [CGRect] {
-        var finalRects: [CGRect] = []
-        // one rect at a time
-        for upperRect in rects {
-            // need to find the rect directly below this one
-            for lowerRect in rects {
-                // make sure the pairs are touching, otherwise skip
-                guard upperRect.maxY == lowerRect.minY else { continue }
+    /// The band just inside selectionPath's edge; fill it with the even-odd rule
+    static func selectionOutline(for rects: [CGRect],
+                                 cornerRadius: CGFloat,
+                                 width: CGFloat) -> Path {
+        var path = Path()
+        for corners in selectionCorners(for: rects) {
+            // even-odd: the area between the outer and inner loop is filled, the middle isn't
+            addLoop(corners, cornerRadius: cornerRadius, to: &path)
+            addLoop(insetCorners(corners, by: width),
+                    cornerRadius: max(cornerRadius - width, 0),
+                    to: &path)
+        }
+        return path
+    }
 
-                // build shared strip (horizontal band between where upper's bottom meets lower's top)
-                // then save it and continue
-                let left = max(upperRect.minX, lowerRect.minX) // larger minX
-                let right = min(upperRect.maxX, lowerRect.maxX) // smaller maxX
+    /// Corner points (clockwise) around each group of rects that touch top-to-bottom
+    ///
+    /// Rects belong together when one ends where the next starts and they share some x range
+    static func selectionCorners(for rects: [CGRect]) -> [[CGPoint]] {
+        var groups: [[CGRect]] = []
 
-                // make sure lowerRight is actually to the right of lowerLeftz
-                guard left < right else { continue }
-
-                // top is (shared edge - (2 * cornerRadius))
-                let top = min(upperRect.maxY, lowerRect.minY) - (2 * cornerRadius)
-                // bottom is (shared edge + 8)
-                let bottom = max(upperRect.maxY, lowerRect.minY) + (2 * cornerRadius)
-
-                let rect = CGRect(x: left, y: top, width: right - left, height: bottom - top)
-                finalRects.append(rect)
+        for rect in rects.sorted(by: { $0.minY < $1.minY }) {
+            // tolerance: y + height can round slightly differently than the next rect's y
+            if let above = groups.last?.last,
+               abs(above.maxY - rect.minY) < 0.01,
+               max(above.minX, rect.minX) < min(above.maxX, rect.maxX) {
+                groups[groups.count - 1].append(rect)
+            } else {
+                groups.append([rect])
             }
         }
-        return finalRects
+
+        return groups.map { group in
+            var right: [CGPoint] = [] // top to bottom
+            var left: [CGPoint] = [] // top to bottom
+
+            for (index, rect) in group.enumerated() {
+                // neighbors use the exact same y for their shared edge
+                let bottom = index + 1 < group.count ? group[index + 1].minY : rect.maxY
+                right += [CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.maxX, y: bottom)]
+                left += [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.minX, y: bottom)]
+            }
+
+            return withoutStraightPoints(right + left.reversed())
+        }
+    }
+
+    /// Drop points where the edge doesn't turn (neighboring lines that start/end at the same x)
+    private static func withoutStraightPoints(_ points: [CGPoint]) -> [CGPoint] {
+        var result: [CGPoint] = []
+
+        for point in points where result.last != point {
+            // the previous point sits on a straight line between its neighbors
+            if result.count >= 2 {
+                let last = result[result.count - 1]
+                let beforeLast = result[result.count - 2]
+                if (beforeLast.x == last.x && last.x == point.x)
+                    || (beforeLast.y == last.y && last.y == point.y) {
+                    result.removeLast()
+                }
+            }
+            result.append(point)
+        }
+
+        return result
+    }
+
+    /// Move every edge of a clockwise corner loop inward
+    private static func insetCorners(_ corners: [CGPoint],
+                                     by distance: CGFloat) -> [CGPoint] {
+        corners.indices.map { index in
+            let corner = corners[index]
+            let incoming = direction(from: corners[(index + corners.count - 1) % corners.count], to: corner)
+            let outgoing = direction(from: corner, to: corners[(index + 1) % corners.count])
+
+            // clockwise w/ y pointing down: inward is a quarter turn clockwise from the direction
+            return CGPoint(x: corner.x - distance * (incoming.dy + outgoing.dy),
+                           y: corner.y + distance * (incoming.dx + outgoing.dx))
+        }
+    }
+
+    /// Add a clockwise corner loop: outer corners rounded, inner corners sharp
+    private static func addLoop(_ corners: [CGPoint],
+                                cornerRadius: CGFloat,
+                                to path: inout Path) {
+        for index in corners.indices {
+            let previous = corners[(index + corners.count - 1) % corners.count]
+            let corner = corners[index]
+            let next = corners[(index + 1) % corners.count]
+            let incoming = direction(from: previous, to: corner)
+            let outgoing = direction(from: corner, to: next)
+
+            // positive = right turn = outer corner; limited so 2 roundings fit on a short edge
+            let isOuter = incoming.dx * outgoing.dy - incoming.dy * outgoing.dx > 0
+            let radius = isOuter
+                ? min(cornerRadius,
+                      hypot(corner.x - previous.x, corner.y - previous.y) / 2,
+                      hypot(next.x - corner.x, next.y - corner.y) / 2)
+                : 0
+
+            let start = CGPoint(x: corner.x - incoming.dx * radius,
+                                y: corner.y - incoming.dy * radius)
+            if index == corners.startIndex {
+                path.move(to: start)
+            } else {
+                path.addLine(to: start)
+            }
+            if radius > 0 {
+                path.addArc(tangent1End: corner, tangent2End: next, radius: radius)
+            }
+        }
+        path.closeSubpath()
+    }
+
+    /// Unit direction between 2 corners; edges are always horizontal or vertical
+    private static func direction(from start: CGPoint,
+                                  to end: CGPoint) -> CGVector {
+        if start.y == end.y {
+            CGVector(dx: end.x > start.x ? 1 : -1, dy: 0)
+        } else {
+            CGVector(dx: 0, dy: end.y > start.y ? 1 : -1)
+        }
     }
 
     /// Bridge only toward selected lines
@@ -441,8 +530,8 @@ struct VerseHighlightRenderer: TextRenderer {
         var maxRadius: CGFloat = 0
 
         for rect in selected where !settled.contains(rect) {
-            // junction strips reach (2 * cornerRadius) into the lines above/below
-            let area = rect.insetBy(dx: 0, dy: -2 * cornerRadius)
+            // a changed line can also square off/round the corners of the lines above/below it
+            let area = rect.insetBy(dx: 0, dy: -cornerRadius)
 
             // farthest corner = farthest edge on each axis
             let dx = max(abs(area.minX - origin.x), abs(area.maxX - origin.x))
@@ -457,8 +546,8 @@ struct VerseHighlightRenderer: TextRenderer {
 
     /// Outline inside selection's edge (w/ shaded moving pulse)
     /// The outline holds still while selectionTime is nil
-    private func strokeSelectionOutline(_ path: Path,
-                                        in ctx: GraphicsContext) {
+    private func drawSelectionOutline(of rects: [CGRect],
+                                      in ctx: GraphicsContext) {
         // light mode darkens the fill color, dark mode brightens it
         let isDark = ctx.environment.colorScheme == .dark
         let edgeColor = isDark ? Color.white : Color(red: 0.30, green: 0.24, blue: 0.19)
@@ -472,12 +561,11 @@ struct VerseHighlightRenderer: TextRenderer {
                                               edgeColor: edgeColor,
                                               range: selectionTime == nil ? still...still : rest...peak)
 
-        // strokes are centered on the path, so draw double width and clip away the outer half
-        var inside = ctx
-        inside.clip(to: path)
-        inside.stroke(path,
-                      with: .shader(shader),
-                      lineWidth: 2 * Self.selectionOutlineWidth)
+        ctx.fill(Self.selectionOutline(for: rects,
+                                       cornerRadius: Self.selectionCornerRadius,
+                                       width: Self.selectionOutlineWidth),
+                 with: .shader(shader),
+                 style: FillStyle(eoFill: true))
     }
 
     private static func selectionEdgeShader(time: Float,
@@ -563,6 +651,9 @@ struct VerseHighlightRenderer: TextRenderer {
         let contrastOpacity = ctx.environment.colorSchemeContrast == .increased ? 0.65 : 1
         return opacity * darkHighlightOpacity * contrastOpacity
     }
+
+    /// Rounding of the selection's outer corners (points)
+    private static let selectionCornerRadius: CGFloat = 4
 
     /// Visible width of the selection outline (points)
     private static let selectionOutlineWidth: CGFloat = 1.5

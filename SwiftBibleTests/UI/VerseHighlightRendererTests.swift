@@ -111,31 +111,34 @@ struct VerseHighlightRendererTests {
         #expect(path.isEmpty)
     }
 
-    // MARK: Filling Corner Notches
+    // MARK: Corner Points
 
-    /// Touching rects get one plain strip across the x range they share, reaching
-    /// 2 × cornerRadius above and below the shared edge; rect order doesn't matter
-    @Test func touchingRectsGetStripOverSharedRange() {
+    /// Touching rects become 1 clockwise loop; the shared right edge has no extra points,
+    /// and rect order doesn't matter
+    @Test func touchingRectsGiveOneCornerLoop() {
         let top = CGRect(x: 120, y: 0, width: 180, height: 26.5)      // x 120...300
         let bottom = CGRect(x: 0, y: 26.5, width: 300, height: 26.5)  // x 0...300
 
-        // x: max(120, 0) = 120 to min(300, 300) = 300 → width 180
-        // y: 26.5 - 8 = 18.5, height 8 + 8 = 16
-        let expected = [CGRect(x: 120, y: 18.5, width: 180, height: 16)]
+        let expected = [[CGPoint(x: 300, y: 0),
+                         CGPoint(x: 300, y: 53),
+                         CGPoint(x: 0, y: 53),
+                         CGPoint(x: 0, y: 26.5),
+                         CGPoint(x: 120, y: 26.5),
+                         CGPoint(x: 120, y: 0)]]
 
-        #expect(VerseHighlightRenderer.junctionRects(for: [top, bottom], cornerRadius: 4) == expected)
-        #expect(VerseHighlightRenderer.junctionRects(for: [bottom, top], cornerRadius: 4) == expected)
+        #expect(VerseHighlightRenderer.selectionCorners(for: [top, bottom]) == expected)
+        #expect(VerseHighlightRenderer.selectionCorners(for: [bottom, top]) == expected)
     }
 
-    /// No strip when rects don't touch, or touch but share no x range
-    @Test func noStripWithoutSharedEdge() {
+    /// Separate loops when rects don't touch, or touch but share no x range
+    @Test func cornerLoopsStaySeparateWithoutSharedEdge() {
         let separated = [CGRect(x: 120, y: 0, width: 180, height: 20),   // 0...20
                          CGRect(x: 0, y: 30, width: 300, height: 20)]    // 30...50
         let sideBySide = [CGRect(x: 200, y: 0, width: 100, height: 26.5),   // x 200...300
                           CGRect(x: 0, y: 26.5, width: 150, height: 26.5)]  // x 0...150
 
-        #expect(VerseHighlightRenderer.junctionRects(for: separated, cornerRadius: 4).isEmpty)
-        #expect(VerseHighlightRenderer.junctionRects(for: sideBySide, cornerRadius: 4).isEmpty)
+        #expect(VerseHighlightRenderer.selectionCorners(for: separated).count == 2)
+        #expect(VerseHighlightRenderer.selectionCorners(for: sideBySide).count == 2)
     }
 
     /// selectionPath fills the notch at top's bottom-left corner (120, 26.5),
@@ -189,7 +192,7 @@ struct VerseHighlightRendererTests {
 
     // MARK: Revealing Next to a Settled Selection
 
-    /// The circle reaches the farthest corner of what changed (plus the 8 pt junction strip),
+    /// The circle reaches the farthest corner of what changed (plus the 4 pt corner radius),
     /// and ignores settled lines that stay the same
     @Test func revealRadiusCoversOnlyChangedRects() {
         let unchanged = CGRect(x: 0, y: 0, width: 300, height: 26)
@@ -201,21 +204,48 @@ struct VerseHighlightRendererTests {
                                                          settled: [unchanged, settledLine],
                                                          cornerRadius: 4)
 
-        // dx: 200 - 0 = 200, dy: 13 + 8 = 21
-        #expect(radius == hypot(200, 21))
+        // dx: 200 - 0 = 200, dy: 13 + 4 = 17
+        #expect(radius == hypot(200, 17))
     }
 
     /// Verse 2 fully revealed next to settled verse 1 looks the same as both verses settled,
     /// so selecting verse 3 next doesn't change how 1 and 2 are drawn
-    @Test(arguments: [CGFloat(120), 200, 400])
-    func finishedRevealMatchesSettledSelection(width: CGFloat) throws {
-        let revealed = try pixels(settled: 1...1, revealing: 2...2, width: width)
+    ///
+    /// 0.9999 = last moment of the animation, when both outlines are still drawn + clipped
+    @Test(arguments: [CGFloat(120), 200, 400], [CGFloat(0.9999), 1])
+    func finishedRevealMatchesSettledSelection(width: CGFloat, progress: CGFloat) throws {
+        let revealed = try pixels(settled: 1...1, revealing: 2...2, width: width, progress: progress)
         let settled = try pixels(settled: 1...2, revealing: nil, width: width)
         try #require(revealed.count == settled.count)
 
         // tolerance: edges drawn twice (settled over revealed) antialias slightly darker
         let biggestDifference = zip(revealed, settled).map { abs(Int($0) - Int($1)) }.max() ?? 0
         #expect(biggestDifference <= 40)
+    }
+
+    // MARK: Selection Outline
+
+    /// The outline covers a band inside the edge only: not the middle, not outside,
+    /// and not the edge shared by 2 joined lines
+    @Test func outlineStaysInsideEdge() {
+        let top = CGRect(x: 120, y: 0, width: 180, height: 30)
+        let bottom = CGRect(x: 0, y: 30, width: 300, height: 30)
+
+        let outline = VerseHighlightRenderer.selectionOutline(for: [top, bottom],
+                                                              cornerRadius: 4,
+                                                              width: 1.5)
+        func isDrawn(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            outline.contains(CGPoint(x: x, y: y), eoFill: true)
+        }
+
+        #expect(isDrawn(200, 1))      // just inside top's top edge
+        #expect(isDrawn(299, 30))     // just inside the right edge, where the lines meet
+        #expect(isDrawn(60, 31))      // just inside bottom's top edge, left of top
+        #expect(isDrawn(121, 15))     // just inside top's left edge
+        #expect(!isDrawn(200, -1))    // outside
+        #expect(!isDrawn(119, 15))    // outside, left of top
+        #expect(!isDrawn(200, 3))     // past the outline's width
+        #expect(!isDrawn(200, 30))    // shared edge
     }
 
     // MARK: Animated Selection Outline
@@ -279,6 +309,7 @@ struct VerseHighlightRendererTests {
     private func pixels(settled: ClosedRange<Int>?,
                         revealing: ClosedRange<Int>?,
                         width: CGFloat,
+                        progress: CGFloat = 1,
                         selectionTime: Float? = nil,
                         highlights: [Int: VerseAnnotationHighlightColor] = [:]) throws -> [UInt8] {
         func verse(_ number: Int, _ body: String) -> Text {
@@ -294,7 +325,7 @@ struct VerseHighlightRendererTests {
                                                  revealingVerses: revealing,
                                                  fadingVerses: nil,
                                                  tapOrigin: nil,
-                                                 progress: 1,
+                                                 progress: progress,
                                                  fadeProgress: 0,
                                                  selectionTime: selectionTime,
                                                  bookmarkColor: .white,
