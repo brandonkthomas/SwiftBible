@@ -1,0 +1,39 @@
+{
+  "configurations" : [
+    {
+      "id" : "67E185AB-B9FE-46B7-8533-7277EA44E486",
+      "name" : "Marketing Screenshots",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "environmentVariableEntries" : [
+      {
+        "key" : "MARKETING_SCREENSHOT_DIRECTORY",
+        "value" : "$(SRCROOT)/Public/MarketingScreenshots/v$(MARKETING_VERSION)"
+      }
+    ],
+    "targetForVariableExpansion" : {
+      "containerPath" : "container:SwiftBible.xcodeproj",
+      "identifier" : "8539B6712FEEE6C0007FC718",
+      "name" : "SwiftBible"
+    },
+    "testTimeoutsEnabled" : true
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "selectedTests" : [
+        "MarketingScreenshotTests"
+      ],
+      "target" : {
+        "containerPath" : "container:SwiftBible.xcodeproj",
+        "identifier" : "8539B6882FEEE6C0007FC718",
+        "name" : "SwiftBibleUITests"
+      }
+    }
+  ],
+  "version" : 1
+}

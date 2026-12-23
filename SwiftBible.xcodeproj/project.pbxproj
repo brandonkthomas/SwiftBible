@@ -38,6 +38,7 @@
 		8539B6892FEEE6C0007FC718 /* SwiftBibleUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SwiftBibleUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		85BBD28B2FF0EC9B00C2FE15 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		85BF06BD30AEA9B300BFC441 /* SwiftBible.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = SwiftBible.xctestplan; sourceTree = "<group>"; };
+		85BF06C030AEB1D400BFC441 /* SwiftBibleScreenshots.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = SwiftBibleScreenshots.xctestplan; sourceTree = "<group>"; };
 		85BF06BE30AEA9E300BFC441 /* SwiftBibleUI.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = SwiftBibleUI.xctestplan; sourceTree = "<group>"; };
 		85E9A3FE30AB5BE8003A6153 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -104,6 +105,7 @@
 			isa = PBXGroup;
 			children = (
 				85BF06BE30AEA9E300BFC441 /* SwiftBibleUI.xctestplan */,
+				85BF06C030AEB1D400BFC441 /* SwiftBibleScreenshots.xctestplan */,
 				85BF06BD30AEA9B300BFC441 /* SwiftBible.xctestplan */,
 				85E9A3FE30AB5BE8003A6153 /* PrivacyInfo.xcprivacy */,
 				852A8D9E309451BB00B25CB3 /* Localizable.xcstrings */,

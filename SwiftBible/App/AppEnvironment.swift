@@ -71,6 +71,17 @@ final class AppEnvironment {
         #endif
     }
 
+    /// True when launched with `-marketingScreenshots` (DEBUG builds only; set by `MarketingScreenshotTests`)
+    /// Library and preferences come from `LibrarySeedFixtures` and `MarketingScreenshotFixtures`:
+    /// no iCloud, no tips
+    private static var isCapturingMarketingScreenshots: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-marketingScreenshots")
+        #else
+        false
+        #endif
+    }
+
     /// True when launched with `-reviewPromptDisabled` (DEBUG builds only)
     private static var reviewPromptDisabledFlagExists: Bool {
 #if DEBUG
@@ -83,17 +94,19 @@ final class AppEnvironment {
     /// Should we enable the App Store Review Prompt timer/tracking/etc?
     static var isReviewPromptEnabled: Bool {
         !reviewPromptDisabledFlagExists && !isRunningTests && !isUsingUITestFixtures
+        && !isCapturingMarketingScreenshots
     }
 
     /// Library store is in memory (seeded) rather than on disk
     private static var usesInMemoryLibrary: Bool {
-        isSeedingLibrary || isUsingUITestFixtures
+        isSeedingLibrary || isUsingUITestFixtures || isCapturingMarketingScreenshots
     }
 
     /// Fresh, empty preferences per UI test launch, so the Reader always opens Genesis 1
+    /// (or the passage set by `MarketingScreenshotFixtures`)
     private static func makeUserDefaults() -> UserDefaults {
         let suiteName = "SwiftBible.uiTestFixtures"
-        guard isUsingUITestFixtures,
+        guard isUsingUITestFixtures || isCapturingMarketingScreenshots,
               let fixtureDefaults = UserDefaults(suiteName: suiteName) else {
             return .standard
         }
@@ -113,9 +126,16 @@ final class AppEnvironment {
 
         // deps (set to self @ bottom of init)
         let prefStore = PreferencesStore(userDefaults: Self.makeUserDefaults(),
-                                         ubiquitousStore: Self.isRunningTests || Self.isUsingUITestFixtures
+                                         ubiquitousStore: Self.isRunningTests
+                                         || Self.isUsingUITestFixtures
+                                         || Self.isCapturingMarketingScreenshots
                                          ? nil
                                          : NSUbiquitousKeyValueStore.default)
+        #if DEBUG
+        if Self.isCapturingMarketingScreenshots {
+            MarketingScreenshotFixtures.apply(to: prefStore)
+        }
+        #endif
 
         // ModelContainer - app-wide @Model storage
         do {
@@ -288,7 +308,7 @@ final class AppEnvironment {
                     try Tips.resetDatastore()
                 }
                 // Tip popovers would cover the controls UI tests tap
-                if Self.isUsingUITestFixtures {
+                if Self.isUsingUITestFixtures || Self.isCapturingMarketingScreenshots {
                     Tips.hideAllTipsForTesting()
                 }
                 try Tips.configure()

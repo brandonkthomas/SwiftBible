@@ -17,6 +17,9 @@
   },
   "testTargets" : [
     {
+      "skippedTests" : [
+        "MarketingScreenshotTests"
+      ],
       "target" : {
         "containerPath" : "container:SwiftBible.xcodeproj",
         "identifier" : "8539B6882FEEE6C0007FC718",
