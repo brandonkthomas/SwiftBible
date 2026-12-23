@@ -240,13 +240,47 @@ struct VerseHighlightRendererTests {
         #expect(changed.count < selected.count / 2)
     }
 
+    // MARK: Hand-Drawn Highlights
+
+    /// 3 pt on both sides, except when something follows on the same line
+    @Test func paddingStopsBeforeFollowingRun() {
+        let segment = CGRect(x: 40, y: 10, width: 200, height: 20)
+
+        #expect(VerseHighlightRenderer.paddedRect(segment, isFollowedByRun: false)
+                == CGRect(x: 37, y: 10, width: 206, height: 20))
+        #expect(VerseHighlightRenderer.paddedRect(segment, isFollowedByRun: true)
+                == CGRect(x: 37, y: 10, width: 203, height: 20))
+    }
+
+    /// Highlights never move, even while a selection elsewhere in the paragraph is pulsing
+    @Test func highlightsAreStatic() throws {
+        let plain = try pixels(settled: nil, revealing: nil, width: 200)
+        let early = try pixels(settled: nil, revealing: nil, width: 200, selectionTime: 1, highlights: [1: .yellow])
+        let later = try pixels(settled: nil, revealing: nil, width: 200, selectionTime: 3, highlights: [1: .yellow])
+
+        #expect(early != plain)
+        #expect(early == later)
+    }
+
+    /// No part of a highlight's stroke shows around the selection covering it
+    @Test(arguments: [CGFloat(120), 200, 400])
+    func selectionCoversHighlight(width: CGFloat) throws {
+        let selected = try pixels(settled: 1...2, revealing: nil, width: width)
+        let both = try pixels(settled: 1...2, revealing: nil, width: width, highlights: [1: .pink, 2: .blue])
+        try #require(selected.count == both.count)
+
+        let biggestDifference = zip(selected, both).map { abs(Int($0) - Int($1)) }.max() ?? 0
+        #expect(biggestDifference <= 40)
+    }
+
     // MARK: Helpers
 
     /// Draw 3 short verses with number labels between them; returns raw RGBA bytes
     private func pixels(settled: ClosedRange<Int>?,
                         revealing: ClosedRange<Int>?,
                         width: CGFloat,
-                        selectionTime: Float? = nil) throws -> [UInt8] {
+                        selectionTime: Float? = nil,
+                        highlights: [Int: VerseAnnotationHighlightColor] = [:]) throws -> [UInt8] {
         func verse(_ number: Int, _ body: String) -> Text {
             let label = Text(verbatim: "\(number) ").customAttribute(VerseLabelAttribute(number: number))
             let text = Text(verbatim: body).customAttribute(VerseNumberAttribute(number: number))
@@ -264,7 +298,7 @@ struct VerseHighlightRendererTests {
                                                  fadeProgress: 0,
                                                  selectionTime: selectionTime,
                                                  bookmarkColor: .white,
-                                                 persistedHighlights: [:]))
+                                                 persistedHighlights: highlights))
             .frame(width: width, alignment: .leading)
             .background(.white)
 

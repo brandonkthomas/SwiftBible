@@ -232,6 +232,10 @@ struct ContentView: View {
                 isPlatterListenActive = false
             }
         }
+        // Compile highlight/selection shaders before they're first needed
+        .task {
+            await VerseHighlightRenderer.compileShaders()
+        }
         // Load Library data -- added here alongside existing .task in LibraryView
         // to prevent flashing of abbreviations on initial Library view load
         .task {

@@ -243,6 +243,8 @@ struct LibraryRowReadOnlyView<TrailingControl: View>: View {
                 unclampedPassageHeight = height
             }
             .frame(height: visiblePassageHeight, alignment: .top)
+            // highlights reach slightly past the text's sides; keep the clip + mask from cutting them
+            .padding(.horizontal, VerseHighlightRenderer.horizontalPadding)
             .clipped()
             .mask(alignment: .top) {
                 // One gradient in both states (no if/else) so identity never changes;
@@ -257,6 +259,7 @@ struct LibraryRowReadOnlyView<TrailingControl: View>: View {
                     endPoint: .bottom
                 )
             }
+            .padding(.horizontal, -VerseHighlightRenderer.horizontalPadding)
             .dynamicTypeSize(scriptureDynamicTypeSize)
     }
 
@@ -282,7 +285,8 @@ struct LibraryRowReadOnlyView<TrailingControl: View>: View {
                 fadeProgress: 0,
                 bookmarkColor: readerTheme.backgroundColor,
                 persistedHighlights: data.annotation.highlightedVerses,
-                opacity: 0.5)) // custom for this view only (default 1)
+                opacity: 0.75, // custom for this view only (default 1)
+                darkHighlightOpacity: readerTheme.basePreset.darkHighlightOpacity))
     }
 
     /// Shown when passage could not be loaded

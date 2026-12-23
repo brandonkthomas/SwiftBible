@@ -66,6 +66,16 @@ enum ReaderTheme: String, CaseIterable, Codable, Identifiable {
         }
     }
 
+    /// Highlight opacity in dark mode, on top of the highlight colors' own opacity
+    ///
+    /// Quiet's dark text is mid-gray, so full-strength highlights would make it hard to read
+    var darkHighlightOpacity: Double {
+        switch self {
+        case .quiet: 0.35
+        case .classic, .folio, .ink, .linen, .ember: 1
+        }
+    }
+
     /// Default 135 = 1.35x; user-customizable via ReaderThemeCustom
     var lineSpacingPercent: Int {
         135

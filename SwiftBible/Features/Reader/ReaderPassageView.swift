@@ -660,7 +660,8 @@ private struct ReaderPassageParagraphText: View, Equatable {
                 speakingProgress: speakingProgress,
                 selectionTime: selectionTime,
                 bookmarkColor: readerTheme.backgroundColor,
-                persistedHighlights: persistedHighlights))
+                persistedHighlights: persistedHighlights,
+                darkHighlightOpacity: readerTheme.basePreset.darkHighlightOpacity))
         }
     }
 }

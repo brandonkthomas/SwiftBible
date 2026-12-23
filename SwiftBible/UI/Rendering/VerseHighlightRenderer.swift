@@ -65,6 +65,10 @@ struct VerseHighlightRenderer: TextRenderer {
     @AnimatableIgnored // this is not animated
     var opacity: CGFloat = 1
 
+    /// Theme's extra highlight dimming in dark mode (see ReaderTheme.darkHighlightOpacity)
+    @AnimatableIgnored // this is not animated
+    var darkHighlightOpacity: Double = 1
+
     // MARK: Functions (Implementations)
 
     /// Custom text drawing behavior for highlights
@@ -84,13 +88,16 @@ struct VerseHighlightRenderer: TextRenderer {
         var settledRects: [CGRect?] = []
         var fadingRects: [CGRect?] = []
 
+        // persisted highlights, drawn once the selection's circle is known
+        var highlights: [HighlightStroke] = []
+
         // very first revealing segment (nil = nothing to reveal); fallback origin for the tap animation
         var firstRevealingRect: CGRect?
 
         // Text.Layout is a collection of lines
         // each line is a collection of runs
-        // 1. Backgrounds for ALL lines first, so the outline + glyphs always sit above every fill
-        for line in layout {
+        // 1. Backgrounds for ALL lines before any text, so the outline + glyphs always sit above every fill
+        for (lineIndex, line) in layout.enumerated() {
             lineRects.append(line.typographicBounds.rect)
             var selectedRect: CGRect?
             var settledRect: CGRect?
@@ -102,6 +109,10 @@ struct VerseHighlightRenderer: TextRenderer {
                 let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .path(in: segment.rect)
 
+                // shared by highlight strokes + selection, so a selection always covers the stroke
+                let paddedRect = Self.paddedRect(segment.rect,
+                                                 isFollowedByRun: segment.isFollowedByRun)
+
                 if activelySpeakingVerses?.contains(number) == true {
                     speakingOutline = speakingOutline.union(shape)
                 }
@@ -109,9 +120,12 @@ struct VerseHighlightRenderer: TextRenderer {
                     fadingSpeakingOutline = fadingSpeakingOutline.union(shape)
                 }
 
-                // persisted layer as base so that selections still draw over top
                 if let highlightColor = persistedHighlights[number] {
-                    ctx.fill(shape, with: .color(highlightColor.uiColor.opacity(opacity)))
+                    highlights.append(HighlightStroke(number: number,
+                                                      lineIndex: lineIndex,
+                                                      rect: paddedRect,
+                                                      flatShape: shape,
+                                                      color: highlightColor))
                 }
 
                 // Collect selection segments; merged into one rect per line per state
@@ -121,13 +135,13 @@ struct VerseHighlightRenderer: TextRenderer {
                     firstRevealingRect = segment.rect
                 }
                 if isRevealing || isSettled {
-                    selectedRect = selectedRect?.union(segment.rect) ?? segment.rect
+                    selectedRect = selectedRect?.union(paddedRect) ?? paddedRect
                 }
                 if isSettled {
-                    settledRect = settledRect?.union(segment.rect) ?? segment.rect
+                    settledRect = settledRect?.union(paddedRect) ?? paddedRect
                 }
                 if fadingVerses?.contains(number) == true {
-                    fadingRect = fadingRect?.union(segment.rect) ?? segment.rect
+                    fadingRect = fadingRect?.union(paddedRect) ?? paddedRect
                 }
             }
 
@@ -144,6 +158,7 @@ struct VerseHighlightRenderer: TextRenderer {
         // TAP ANIMATION
         // Fill the WHOLE selection (settled + revealing) as one path, clipped to a growing circle,
         // so new verses are already joined to settled ones (incl. the verse number between them)
+        // (only calculated here; filled after the highlights below)
         var reveal: (path: Path, circle: Path)?
         if let firstRevealingRect {
             let bridgedSelectedRects = Self.bridgedRects(lines: lineRects, selections: selectedRects)
@@ -162,15 +177,20 @@ struct VerseHighlightRenderer: TextRenderer {
                                                     width: 2*r,
                                                     height: 2*r))
 
-            let selectedPath = Self.selectionPath(for: bridgedSelectedRects,
-                                                  cornerRadius: selectionCornerRadius)
+            reveal = (path: Self.selectionPath(for: bridgedSelectedRects,
+                                               cornerRadius: selectionCornerRadius),
+                      circle: circlePath)
+        }
 
+        // Persisted highlights, below the selection
+        drawHighlights(highlights, revealCircle: reveal?.circle, in: ctx)
+
+        // Revealing verses, clipped to the circle
+        if let reveal {
             var masked = ctx
-            masked.clip(to: circlePath)
-            masked.fill(selectedPath,
+            masked.clip(to: reveal.circle)
+            masked.fill(reveal.path,
                         with: .color(.readerVerseSelection))
-
-            reveal = (path: selectedPath, circle: circlePath)
         }
 
         // Settled verses stay filled (no clip)
@@ -267,6 +287,32 @@ struct VerseHighlightRenderer: TextRenderer {
     }
 
     // MARK: Functions (Static)
+
+    /// Compile this renderer's shaders ahead of time, so the first highlight/selection doesn't stutter
+    static func compileShaders() async {
+        let shaders = [highlightShader(color: .yellow, seed: 0),
+                       selectionEdgeShader(time: 0, edgeColor: .white, range: 0...1)]
+
+        for shader in shaders {
+            // best effort: SwiftUI still compiles on first use if this fails
+            try? await shader.compile(as: .shapeStyle)
+        }
+    }
+
+    /// Widen a verse segment so its highlight/selection edges don't touch the letters
+    ///
+    /// When something follows on the same line (usually the next verse number), the right edge
+    /// stays put: the segment already ends with a space there
+    static func paddedRect(_ segment: CGRect,
+                           isFollowedByRun: Bool) -> CGRect {
+        CGRect(x: segment.minX - horizontalPadding,
+               y: segment.minY,
+               width: segment.width + horizontalPadding * (isFollowedByRun ? 1 : 2),
+               height: segment.height)
+    }
+
+    /// Space added beside highlighted/selected text (points)
+    static let horizontalPadding: CGFloat = 3
 
     /// Return a bridged rect that stretches 1 segment halfway into the gaps above/below its line
     static func bridgedRect(_ segment: CGRect,
@@ -422,12 +468,9 @@ struct VerseHighlightRenderer: TextRenderer {
         let peak: Float = isDark ? 0.42 : 0.60
         let still = (rest + peak) / 2
 
-        let shader = ShaderLibrary.selectionEdge(.float(selectionTime ?? 0),
-                                                 .color(.readerVerseSelection),
-                                                 .color(edgeColor),
-                                                 selectionTime == nil
-                                                     ? .float2(still, still)
-                                                     : .float2(rest, peak))
+        let shader = Self.selectionEdgeShader(time: selectionTime ?? 0,
+                                              edgeColor: edgeColor,
+                                              range: selectionTime == nil ? still...still : rest...peak)
 
         // strokes are centered on the path, so draw double width and clip away the outer half
         var inside = ctx
@@ -437,6 +480,90 @@ struct VerseHighlightRenderer: TextRenderer {
                       lineWidth: 2 * Self.selectionOutlineWidth)
     }
 
+    private static func selectionEdgeShader(time: Float,
+                                            edgeColor: Color,
+                                            range: ClosedRange<Float>) -> Shader {
+        ShaderLibrary.selectionEdge(.float(time),
+                                    .color(.readerVerseSelection),
+                                    .color(edgeColor),
+                                    .float2(range.lowerBound, range.upperBound))
+    }
+
+    /// One persisted highlight: one verse on one line
+    private struct HighlightStroke {
+        let number: Int
+        let lineIndex: Int
+        /// Same sides as the selection's rect
+        let rect: CGRect
+        /// Used instead of the hand-drawn stroke when Increase Contrast is on
+        let flatShape: Path
+        let color: VerseAnnotationHighlightColor
+    }
+
+    /// Draw persisted highlights as hand-drawn marker strokes (VerseHighlight.metal)
+    ///
+    /// Strokes are left out where the selection covers them; otherwise their wavy edges
+    /// could show around it
+    private func drawHighlights(_ highlights: [HighlightStroke],
+                                revealCircle: Path?,
+                                in ctx: GraphicsContext) {
+        let opacity = highlightOpacity(in: ctx)
+        let isIncreasedContrast = ctx.environment.colorSchemeContrast == .increased
+
+        for highlight in highlights {
+            // already covered by the selection
+            if settledVerses?.contains(highlight.number) == true { continue }
+
+            var highlightCtx = ctx
+            if revealingVerses?.contains(highlight.number) == true, let revealCircle {
+                // selection is growing over it
+                highlightCtx.clip(to: revealCircle, options: .inverse)
+            } else if fadingVerses?.contains(highlight.number) == true {
+                // selection is fading out above it
+                highlightCtx.opacity *= 1 - fadeProgress
+            }
+
+            let color = highlight.color.uiColor.opacity(opacity)
+
+            // Increase Contrast: plain fill, no ink texture behind text
+            guard !isIncreasedContrast else {
+                highlightCtx.fill(highlight.flatShape, with: .color(color))
+                continue
+            }
+
+            // different seed per verse + line so strokes don't repeat
+            let shader = Self.highlightShader(color: color,
+                                              seed: highlight.number * 7 + highlight.lineIndex)
+
+            // extra height gives the wavy top/bottom edges room; the sides are already padded
+            let bounds = highlight.rect.insetBy(dx: 0, dy: -Self.strokeEdgeRoom)
+            highlightCtx.fill(Path(bounds),
+                              with: .shader(shader, bounds: bounds))
+        }
+    }
+
+    private static func highlightShader(color: Color,
+                                        seed: Int) -> Shader {
+        ShaderLibrary.highlightMarker(.boundingRect,
+                                      .color(color),
+                                      .float(Float(seed)),
+                                      .float2(horizontalPadding, strokeEdgeRoom))
+    }
+
+    /// Space above + below a highlight stroke for its wavy edges (points)
+    private static let strokeEdgeRoom: CGFloat = 3
+
+    /// Persisted highlight opacity for this view + theme + system contrast setting
+    private func highlightOpacity(in ctx: GraphicsContext) -> Double {
+        guard ctx.environment.colorScheme == .dark else {
+            return opacity
+        }
+
+        // Increase Contrast: darker fill behind light text
+        let contrastOpacity = ctx.environment.colorSchemeContrast == .increased ? 0.65 : 1
+        return opacity * darkHighlightOpacity * contrastOpacity
+    }
+
     /// Visible width of the selection outline (points)
     private static let selectionOutlineWidth: CGFloat = 1.5
 
@@ -444,17 +571,28 @@ struct VerseHighlightRenderer: TextRenderer {
     private struct VerseSegment {
         let number: Int
         var rect: CGRect
+        /// Does anything (verse number, footnote marker, next verse) come after this on the line?
+        var isFollowedByRun = false
     }
 
     private func segments(in line: Text.Layout.Line) -> [VerseSegment] {
         var result: [VerseSegment] = []
         for run in line {
             // Unattributed runs (labels, markers) don't break a segment; a number change does
-            guard let number = run[VerseNumberAttribute.self]?.number else { continue }
+            guard let number = run[VerseNumberAttribute.self]?.number else {
+                if !result.isEmpty {
+                    result[result.count - 1].isFollowedByRun = true
+                }
+                continue
+            }
             let rect = run.typographicBounds.rect
             if let last = result.last, last.number == number {
                 result[result.count - 1].rect = last.rect.union(rect)
+                result[result.count - 1].isFollowedByRun = false
             } else {
+                if !result.isEmpty {
+                    result[result.count - 1].isFollowedByRun = true
+                }
                 result.append(VerseSegment(number: number, rect: rect))
             }
         }
