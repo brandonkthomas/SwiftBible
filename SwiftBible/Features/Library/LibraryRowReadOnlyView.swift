@@ -206,8 +206,7 @@ struct LibraryRowReadOnlyView<TrailingControl: View>: View {
                                 .padding(.vertical, 8)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.regular.tint(.accentColor),
-                                     in: .capsule)
+                        .background(Color.accentColor, in: .capsule)
                         .allowsHitTesting(false)
                     }
                 }
@@ -222,9 +221,11 @@ struct LibraryRowReadOnlyView<TrailingControl: View>: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(readerTheme.backgroundColor,
+        // Shadow belongs to the background shape only; .shadow() on the whole card also
+        // shadows its text and tags, which slows scrolling
+        .background(readerTheme.backgroundColor
+                        .shadow(.drop(color: .black.opacity(0.08), radius: 4, y: 2)),
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
     }
 
     /// Visible passage: clipped to 3 lines unless expanded, with a bottom fade while clipped
