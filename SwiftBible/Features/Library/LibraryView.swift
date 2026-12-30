@@ -240,10 +240,11 @@ struct LibraryView: View {
             .padding(.vertical, 8)
         }
         // Scroll to top when filtering (fixes LazyVStack scroll offset bug which permanently
-        //   blanked view when scrolling down far then filtering to shorter list).
-        //   Not .id(filter): rebuilding the view while the filter menu is open makes the
-        //   menu vanish without its dismiss animation
+        //   blanked view when scrolling down far then filtering to shorter list)
+        // Cannot use .id(filter); rebuilding view while filter menu is open makes
+        //     menu vanish without its dismiss animation
         .scrollPosition($scrollPosition)
+        .tracksScrolling()
         .onChange(of: libraryStore.filter) {
             scrollPosition.scrollTo(edge: .top)
         }

@@ -94,6 +94,7 @@ struct SearchView: View {
                 //   scope: hides a whole section
                 //   bibleState: a new search replaces the Bible results
                 .scrollPosition($scrollPosition)
+                .tracksScrolling()
                 .onChange(of: searchStore.query) {
                     scrollPosition.scrollTo(edge: .top)
                 }

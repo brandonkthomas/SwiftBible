@@ -8,7 +8,7 @@
 import Foundation
 
 /// All information required by LibraryRowView (consolidated for ease of construction by cache/etc)
-struct LibraryRowViewData {
+struct LibraryRowViewData: Equatable {
     /// Annotation which this row represents
     let annotation: VerseAnnotation
 

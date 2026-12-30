@@ -147,22 +147,12 @@ struct LibraryRowReadOnlyView<TrailingControl: View>: View {
 
             // Row 2: Verse rendered text
             if let renderedPassageRuns = data.renderedPassageRuns {
-                // Always a Button so view identity stays stable when truncation is first
-                // measured; short passages simply ignore taps
-                Button {
-                    withAnimation(.snappy(duration: 0.35)) {
-                        isPassageExpanded.toggle()
-                    }
-                } label: {
-                    passage(for: renderedPassageRuns)
+                DeferredView(delay: .milliseconds(8)) {
+                    passageButton(for: renderedPassageRuns)
+                } placeholder: {
+                    Color.clear
+                        .frame(height: visiblePassageHeight)
                 }
-                // borderless: inside a LazyVStack, confines the tap to the label instead of the whole row
-                .buttonStyle(.borderless)
-                // Only listen for taps when truncated
-                .allowsHitTesting(isPassageTruncated)
-                // accessibility compat
-                .accessibilityRemoveTraits(isPassageTruncated ? [] : .isButton)
-                .accessibilityHint(passageAccessibilityHint)
             // Row 2: Verse rendered text (loading state)
             } else {
                 Color.clear
@@ -226,6 +216,26 @@ struct LibraryRowReadOnlyView<TrailingControl: View>: View {
         .background(readerTheme.backgroundColor
                         .shadow(.drop(color: .black.opacity(0.08), radius: 4, y: 2)),
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// Passage which expands/collapses on tap
+    ///
+    /// Must be button to keep identity stable
+    private func passageButton(for renderedPassageRuns: [RenderedPassageRun]) -> some View {
+        Button {
+            withAnimation(.snappy(duration: 0.35)) {
+                isPassageExpanded.toggle()
+            }
+        } label: {
+            passage(for: renderedPassageRuns)
+        }
+        // borderless restricts tap to label instead of whole row in LazyVStack
+        .buttonStyle(.borderless)
+        // Only listen for taps when truncated
+        .allowsHitTesting(isPassageTruncated)
+        // accessibility compat
+        .accessibilityRemoveTraits(isPassageTruncated ? [] : .isButton)
+        .accessibilityHint(passageAccessibilityHint)
     }
 
     /// Visible passage: clipped to 3 lines unless expanded, with a bottom fade while clipped

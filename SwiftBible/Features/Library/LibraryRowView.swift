@@ -7,7 +7,9 @@
 
 import SwiftUI
 
-struct LibraryRowView: View {
+/// Equatable used so that cards only update when their data changes
+/// (fixes chapter loads reloading all cards)
+struct LibraryRowView: View, Equatable {
 
     // MARK: Properties
 
@@ -153,8 +155,23 @@ struct LibraryRowView: View {
             Image(systemName: "circle")
                 .foregroundStyle(.accent)
         } else {
-            annotationItemMenu
+            //
+            DeferredView(delay: .milliseconds(30)) {
+                annotationItemMenu
+            } placeholder: {
+                annotationItemMenuLabel
+            }
         }
+    }
+
+    /// "..." button icon
+    private var annotationItemMenuLabel: some View {
+        Image(systemName: "ellipsis")
+            .font(.system(size: symbolSize20))
+            .foregroundStyle(Color(.label))
+            // touch target optimization
+            .frame(width: frameSize32, height: frameSize18)
+            .contentShape(.rect.inset(by: -14))
     }
 
     /// All items in annotation submenu
@@ -162,12 +179,7 @@ struct LibraryRowView: View {
         Menu {
             annotationItems
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: symbolSize20))
-                .foregroundStyle(Color(.label))
-                // touch target optimization
-                .frame(width: frameSize32, height: frameSize18)
-                .contentShape(.rect.inset(by: -14))
+            annotationItemMenuLabel
         }
         // Shared by the menu's Delete and the swipe action; on iOS 26+ it presents as a
         // popover pointing at the view it's attached to (this card's "..." button)
@@ -223,6 +235,13 @@ struct LibraryRowView: View {
         } message: {
             Text("This annotation will be permanently deleted.")
         }
+    }
+
+    // MARK: Functions
+
+    /// closures are left out -- they only use annotation (part of data) and shared stores
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.data == rhs.data && lhs.isRowSelected == rhs.isRowSelected
     }
 
     // MARK: Functions (Private)
