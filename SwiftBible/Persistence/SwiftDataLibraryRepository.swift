@@ -27,15 +27,24 @@ final class SwiftDataLibraryRepository: LibraryRepository {
     @ObservationIgnored
     private var observerToken: (any NSObjectProtocol)?
 
+    /// How long will we collect store changes before handling them all at once?
+    private let storeChangeDelay: Duration
+
+    /// Waits out storeChangeDelay; nil when no store change is waiting to be handled
+    @ObservationIgnored
+    private var storeChangeTask: Task<Void, Never>?
+
     /// Logger
     private static let logger = Logger(subsystem: "SwiftBible", category: "SwiftDataLibraryRepository")
 
     // MARK: Init
 
     /// Store ModelContainer and register CoreData remote change observer
-    init(modelContainer: ModelContainer) {
+    init(modelContainer: ModelContainer,
+         storeChangeDelay: Duration = .seconds(1)) {
         self.container = modelContainer
         self.context = modelContainer.mainContext
+        self.storeChangeDelay = storeChangeDelay
 
         // register observer
         let storeURL = modelContainer.configurations.first?.url
@@ -48,11 +57,7 @@ final class SwiftDataLibraryRepository: LibraryRepository {
         ) { [weak self] note in // NotifCenter keeps closure until removeObserver(); make weak so deinit works
             guard note.userInfo?["storeURL"] as? URL == storeURL else { return }
             MainActor.assumeIsolated {
-                do {
-                    try self?.handleStoreChange()
-                } catch {
-                    Self.logger.error("Self.init() > Self.handleStoreChange() failed: \(error.localizedDescription)")
-                }
+                self?.scheduleStoreChange()
             }
         }
     }
@@ -62,6 +67,7 @@ final class SwiftDataLibraryRepository: LibraryRepository {
         if let observerToken {
             NotificationCenter.default.removeObserver(observerToken)
         }
+        storeChangeTask?.cancel()
     }
 
     // MARK: Functions (Implementations)
@@ -205,6 +211,28 @@ final class SwiftDataLibraryRepository: LibraryRepository {
         guard didMerge else { return }
         try context.save()
         changeCount += 1
+    }
+
+    /// Handle a store change after storeChangeDelay, together with any others that arrive by then
+    ///
+    /// - iCloud posts many changes in a row while syncing-- each one handled reloads entire
+    /// library view on mail thread
+    /// - Later changes do not restart the delay
+    private func scheduleStoreChange() {
+        guard storeChangeTask == nil else { return }
+
+        storeChangeTask = Task { [weak self, storeChangeDelay] in
+            try? await Task.sleep(for: storeChangeDelay)
+            guard !Task.isCancelled, let self else { return }
+
+            // cleared first: a change arriving from here on needs its own run
+            storeChangeTask = nil
+            do {
+                try handleStoreChange()
+            } catch {
+                Self.logger.error("scheduleStoreChange() > handleStoreChange() failed: \(error.localizedDescription)")
+            }
+        }
     }
 
     /// Call mergeDuplicateTags() and bump changeCount by 1 if it was not modified
