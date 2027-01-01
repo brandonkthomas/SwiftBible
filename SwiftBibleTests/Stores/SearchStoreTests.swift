@@ -620,6 +620,21 @@ struct SearchStoreTests {
         #expect(store.effectiveTranslationID(readerTranslationID: 111) == 222)
     }
 
+    /// A translation without search can't be picked; the previous pick and results stay
+    @Test func pickingAnUnsearchableTranslationIsIgnored() async {
+        let repository = SearchingBibleRepository()
+        let store = makeStore(repository)
+        await store.search(for: "shepherd", readerTranslationID: 111)
+        repository.supportsSearchResult = false
+
+        await store.selectTranslation(1)
+
+        #expect(!store.supportsSearch(translationID: 1))
+        #expect(store.searchTranslationID == 111)
+        #expect(store.bibleState == .empty)
+        #expect(repository.searchQueries == ["shepherd"])
+    }
+
     // MARK: Helpers
 
     private func makeTranslation(_ id: Translation.ID, _ abbreviation: String) -> Translation {

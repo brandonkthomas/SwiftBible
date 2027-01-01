@@ -354,12 +354,23 @@ final class SearchStore {
         passageLoadFailures[result.passageKey]
     }
 
+    /// Can this translation's provider search it? (KJV's can't)
+    func supportsSearch(translationID: Translation.ID) -> Bool {
+        repository.supportsSearch(translationID: translationID)
+    }
+
     /// User picked a translation in the Filter menu
+    ///
+    /// Ignores translations that can't be searched; the menu disables them too
     ///
     /// Re-runs current search only when its results are in a different translation...
     /// dont waste API calls. Nothing else (Reader changes, picking the same
     /// translation again) can start a new request
     func selectTranslation(_ translationID: Translation.ID?) async {
+        if let translationID, !supportsSearch(translationID: translationID) {
+            return
+        }
+
         self.searchTranslationID = translationID
 
         guard let translationID,

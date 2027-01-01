@@ -34,14 +34,9 @@ struct SearchBarView: View {
     /// Used for filter/close buttons' liquid glass container
     @Namespace private var glassNamespace
 
-    /// Translation shown in the filter menu; picking one may search again
-    private var selectedTranslationID: Binding<Translation.ID?> {
-        Binding(
-            get: { searchStore.effectiveTranslationID(readerTranslationID: readerStore.selectedTranslation?.id) },
-            set: { translationID in
-                Task { await searchStore.selectTranslation(translationID) }
-            }
-        )
+    /// Translation checked in the filter menu
+    private var selectedTranslationID: Translation.ID? {
+        searchStore.effectiveTranslationID(readerTranslationID: readerStore.selectedTranslation?.id)
     }
 
     // MARK: Views
@@ -126,19 +121,26 @@ struct SearchBarView: View {
                         .pickerStyle(.menu)
 
                         // Translations
-                        Picker(selection: selectedTranslationID) {
+                        // menu Picker drops its options' subtitles; use toggles instead
+                        Menu {
                             ForEach(translations) { translation in
-                                Text(verbatim: translation.title)
-                                    .tag(Optional(translation.id))
+                                let supportsSearch = searchStore.supportsSearch(translationID: translation.id)
+
+                                Toggle(isOn: isTranslationSelected(translation.id)) {
+                                    Text(verbatim: translation.title)
+                                    if !supportsSearch {
+                                        Text("Search Unavailable")
+                                    }
+                                }
+                                .disabled(!supportsSearch)
                             }
                         } label: {
                             Label("Translation", systemImage: "text.book.closed")
-                            if let abbreviation = translations.first(where: { $0.id == selectedTranslationID.wrappedValue })?.abbreviation {
+                            if let abbreviation = translations.first(where: { $0.id == selectedTranslationID })?.abbreviation {
                                 Text(verbatim: abbreviation)
                                     .foregroundStyle(Color.secondary)
                             }
                         }
-                        .pickerStyle(.menu)
                     }
                 } label: {
                     Label("Filters", systemImage: "line.3.horizontal.decrease")
@@ -175,6 +177,16 @@ struct SearchBarView: View {
     }
 
     // MARK: Functions (Private)
+
+    /// Is this translation checked in the filter menu? Picking one may search again
+    private func isTranslationSelected(_ translationID: Translation.ID) -> Binding<Bool> {
+        Binding(
+            get: { selectedTranslationID == translationID },
+            set: { _ in
+                Task { await searchStore.selectTranslation(translationID) }
+            }
+        )
+    }
 
     /// Search for what's in the field; blank resets the Search tab
     private func submit() {
