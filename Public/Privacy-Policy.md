@@ -1,6 +1,6 @@
 ## Privacy Policy
 
-**Effective December 19, 2026**
+**Effective December 31, 2026**
 
 SwiftBible is a free Bible reader for iPhone. I do not operate a server for the app, and I do not collect, sell, or share your personal information. The app has no accounts, advertising, analytics, or tracking.
 
@@ -10,8 +10,9 @@ To show Bible text and search results, the app connects directly to the provider
 
 - [YouVersion](https://www.bible.com/privacy)
 - [Crossway](https://www.crossway.org/privacy/)
+- [AO Lab](https://bible.helloao.org/docs/privacy/)
 
-These requests include what is needed to return the text, such as the translation, passage, and language, along with an app key that identifies SwiftBible rather than you. When you search the Bible, the words you search for are sent to that provider. I (Brandon Thomas) do not control, nor have access to, these providers' deployments. Searches of your own highlights, notes, and tags stay on your device. Like any internet service, a provider can also receive your IP address and basic connection information. Your highlights, notes, and tags are not included. Each provider's privacy policy applies to the information it receives.
+These requests include what is needed to return the text, such as the translation, passage, and language, along with an app key, if the provider requires one, that identifies SwiftBible rather than you. When you search the Bible, the words you search for are sent to that provider. I (Brandon Thomas) do not control, nor have access to, these providers' deployments. Searches of your own highlights, notes, and tags stay on your device. Like any internet service, a provider can also receive your IP address and basic connection information. Your highlights, notes, and tags are not included. Each provider's privacy policy applies to the information it receives.
 
 ### Listen Mode
 

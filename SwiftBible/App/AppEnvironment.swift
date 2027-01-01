@@ -62,7 +62,7 @@ final class AppEnvironment {
 
     /// True when launched with `-uiTestFixtures` (DEBUG builds only; set by `ReaderRegressionUITests`)
     /// Bible content, caches, library, and preferences come from `UITestFixtures` and in-memory stores:
-    /// no YouVersion/Crossway requests, no iCloud, no tips
+    /// no YouVersion/Crossway/AO Lab requests, no iCloud, no tips
     private static var isUsingUITestFixtures: Bool {
         #if DEBUG
         ProcessInfo.processInfo.arguments.contains("-uiTestFixtures")
@@ -211,9 +211,15 @@ final class AppEnvironment {
         let youVersionRepository = YouVersionBibleRepository(apiKey: apiKey,
                                                              baseURL: appConfiguration.youVersionBaseURL,
                                                              urlSession: .shared)
-        // NLT and KJV (Tyndale) were removed 2026-11-20: Tyndale ends public API access on
-        // 2027-01-01; the picker lists them as unavailable (DisabledTranslation)
+        // NLT (Tyndale) was removed 2026-11-20 as Tyndale ended public API access on 2027-01-01
+        // Picker now lists it as unavailable (DisabledTranslation)
         var routes: [RoutingBibleRepository.Route] = []
+
+        // AO Lab serves KJV; no key needed
+        let aoLabRepository = AOLabBibleRepository(baseURL: appConfiguration.aoLabBaseURL,
+                                                   urlSession: .shared)
+        routes.append(.init(translationIDs: [AOLabBibleRepository.kjvTranslation.id],
+                            repository: aoLabRepository))
 
         // Crossway serves the ESV; without its key that ID stays with YouVersion
         if let crosswayApiKey = appConfiguration.crosswayApiKey {

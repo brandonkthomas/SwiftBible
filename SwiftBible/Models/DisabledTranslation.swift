@@ -26,12 +26,6 @@ nonisolated struct DisabledTranslation: Identifiable {
             title: "New Living Translation",
             reason: String(localized: "Tyndale has shut down their public API access for this translation. We're working on finding another provider. Thank you for your patience!",
                            comment: "Alert message for the unavailable NLT translation")
-        ),
-        DisabledTranslation(
-            abbreviation: "KJV",
-            title: "King James Version",
-            reason: String(localized: "Tyndale has shut down their public API access for this translation. We're working on finding another provider. Thank you for your patience!",
-                           comment: "Alert message for the unavailable KJV translation")
         )
     ]
 }

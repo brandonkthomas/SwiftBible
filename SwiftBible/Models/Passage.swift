@@ -11,6 +11,7 @@ nonisolated struct Passage: Identifiable, Equatable, Codable {
     let id: String
     /// i.e. "Genesis 1"
     let reference: String
+    /// Provider's own markup: HTML, or JSON for the KJV (AO Lab)
     let htmlContent: String
 }
 

@@ -39,7 +39,10 @@ struct SettingsAcknowledgmentsView: View {
                  url: URL(string: "https://www.youversion.com")!),
         Provider(name: "Crossway",
                  subtitle: "ESV",
-                 url: URL(string: "https://www.esv.org")!)
+                 url: URL(string: "https://www.esv.org")!),
+        Provider(name: "AO Lab",
+                 subtitle: "KJV",
+                 url: URL(string: "https://bible.helloao.org")!)
     ]
 
     /// Listen Mode components; each names its license and links to it
@@ -78,7 +81,7 @@ struct SettingsAcknowledgmentsView: View {
                     Text("Bible Translations")
                 }
             } footer: {
-                Text("* Translations marked \"Unavailable\" in the translation picker (NLT, KJV) are not licensed to this app and cannot be used.")
+                Text("* Translations marked \"Unavailable\" in the translation picker (NLT) are not licensed to this app and cannot be used.")
                     .font(.footnote)
             }
 

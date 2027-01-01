@@ -15,17 +15,23 @@ struct AppConfiguration {
     let crosswayApiKey: String?
     let crosswayBaseURL: URL
 
+    /// no AOLabs API key needed
+    let aoLabBaseURL: URL
+
     static let defaultYouVersionBaseURL = URL(string: "https://api.youversion.com")!
     static let defaultCrosswayBaseURL = URL(string: "https://api.esv.org")!
+    static let defaultAOLabBaseURL = URL(string: "https://bible.helloao.org")!
     private static let secretsResourceName = "Secrets"
     private static let youVersionApiKeyName = "YOUVERSION_APP_KEY"
     private static let crosswayApiKeyName = "CROSSWAY_APP_KEY"
 
     init(bundle: Bundle = .main,
          youVersionBaseURL: URL = Self.defaultYouVersionBaseURL,
-         crosswayBaseURL: URL = Self.defaultCrosswayBaseURL) {
+         crosswayBaseURL: URL = Self.defaultCrosswayBaseURL,
+         aoLabBaseURL: URL = Self.defaultAOLabBaseURL) {
         self.youVersionBaseURL = youVersionBaseURL
         self.crosswayBaseURL = crosswayBaseURL
+        self.aoLabBaseURL = aoLabBaseURL
 
         self.youVersionApiKey = Self.apiKey(named: Self.youVersionApiKeyName, in: bundle)
         self.crosswayApiKey = Self.apiKey(named: Self.crosswayApiKeyName, in: bundle)
